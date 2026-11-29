@@ -20,6 +20,11 @@ root: {
             match.class = "^(discord-canary)$";
             monitor = "DP-2";
           }
+          # a browser's uneven frame rate under VRR flickers the panel
+          {
+            match.class = "^(firefox)$";
+            no_vrr = true;
+          }
         ];
         on = [
           {
