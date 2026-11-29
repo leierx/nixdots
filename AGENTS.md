@@ -1147,7 +1147,7 @@ What Hyprland does that tests run into:
     after 15 min idle, three-finger workspace swipe (round the monitor's own), disko (ext4, LVM off), `treefmt`; for Chromecast 5353 and, for 10 s, the
     port an outgoing mDNS or SSDP query left from (nftables set `discovery`).
   - `desktop`: `base workstation gaming moonshine`; AMD, RX 6700 XT (amdgpu in
-    the initrd), ZSA udev rules, VRR and direct scanout for fullscreen games, disko (ext4, LVM off), hyprmoncfg profiles `default`/`left-only`/`right-only`,
+    the initrd), ZSA udev rules, direct scanout for fullscreen games, VRR off (fullscreen apps flickered under it), disko (ext4, LVM off), hyprmoncfg profiles `default`/`left-only`/`right-only`,
     nix-index, startup apps pinned to monitors, `quickshell.scale = 1.2`.
 - **Profiles**: `base` (nixos: `boot doas documentation git home-manager
   journald locale network neovim nix nixpkgs oomd packages podman
