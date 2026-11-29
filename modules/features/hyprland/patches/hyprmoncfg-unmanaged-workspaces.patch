@@ -1,0 +1,14 @@
+diff -ru a/internal/profile/match.go b/internal/profile/match.go
+--- a/internal/profile/match.go
++++ b/internal/profile/match.go
+@@ -272,6 +272,10 @@
+ 	if !outputsShareEffectiveState(a.Outputs, b.Outputs) {
+ 		return false
+ 	}
++	// Workspace rules a profile does not manage belong to someone else.
++	if !a.Workspaces.Enabled {
++		return true
++	}
+ 
+ 	aRules := ResolveWorkspaceRules(a, monitors)
+ 	bRules := ResolveWorkspaceRules(b, monitors)

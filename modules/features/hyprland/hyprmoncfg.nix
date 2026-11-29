@@ -10,9 +10,14 @@
       inherit (lib) types;
 
       # its hyprctl must match the running compositor
-      hyprmoncfg = pkgs.unstable.hyprmoncfg.override {
-        hyprland = config.wayland.windowManager.hyprland.package;
-      };
+      hyprmoncfg =
+        (pkgs.unstable.hyprmoncfg.override {
+          hyprland = config.wayland.windowManager.hyprland.package;
+        }).overrideAttrs
+          (old: {
+            # hyprsplit's workspace rules made every profile read as unapplied, so each fullscreen toggle reloaded Hyprland
+            patches = (old.patches or [ ]) ++ [ ./patches/hyprmoncfg-unmanaged-workspaces.patch ];
+          });
 
       outputModule = types.submodule {
         options = {
@@ -70,6 +75,9 @@
                 scale
                 ;
               transform = 0;
+              # Hyprland's defaults as hyprctl reports them; hyprmoncfg compares these exactly, reading absent as 0
+              sdr_min_luminance = 0.2;
+              sdr_max_luminance = 80;
             }
             // lib.optionalAttrs (o.mode != null) (
               let

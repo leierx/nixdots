@@ -302,8 +302,11 @@ fprintd, NetworkManager), so it needs the NixOS half.
 - **Monitors**: [hyprmoncfg](https://github.com/crmne/hyprmoncfg) (unstable,
   built against the pinned Hyprland). Profiles are declared only
   (`hyprmoncfg.profiles`, outputs by EDID, each its own VRR mode, workspace planning off) into one
-  read-only store dir, so the TUI cannot save. SUPER+P applies one through the
-  launcher's `monitors` mode. A catch-all `monitor` rule (preferred, auto, 1)
+  read-only store dir, so the TUI cannot save. Patched to ignore workspace
+  rules a profile does not manage, and each output carries Hyprland's SDR
+  luminance defaults, or no profile ever reads as applied and hyprmoncfgd
+  reloads Hyprland on every monitor state change (a fullscreen toggle).
+  SUPER+P applies one through the launcher's `monitors` mode. A catch-all `monitor` rule (preferred, auto, 1)
   covers the rest. `hyprland.lua` is read-only, so the module appends
   hyprmoncfg's `dofile` with `lib.mkAfter`; it must stay the last line.
 - **hyprtoolkit** (`hyprtoolkit.nix`, for hyprpolkitagent ≥ 0.2 and
