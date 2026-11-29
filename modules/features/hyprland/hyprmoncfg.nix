@@ -40,11 +40,6 @@
             type = types.number;
             default = 1;
           };
-          vrr = lib.mkOption {
-            type = types.ints.between 0 2;
-            default = 0;
-            description = "Hyprland's VRR mode: 0 off, 1 always, 2 fullscreen only.";
-          };
         };
       };
 
@@ -73,7 +68,6 @@
                 x
                 y
                 scale
-                vrr
                 ;
               transform = 0;
             }
