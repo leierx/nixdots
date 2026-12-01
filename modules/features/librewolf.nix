@@ -5,6 +5,9 @@
       theme = "{487b9893-d527-4ff9-95b3-395b4fd02731}";
     in
     {
+      # Home Manager links it on Linux whenever LibreWolf is on, though no Firefox host is set
+      home.file.".mozilla/native-messaging-hosts".enable = false;
+
       programs.librewolf = {
         enable = true;
 

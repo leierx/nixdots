@@ -25,8 +25,7 @@ flake-parts; the substrate is hand-rolled in `flake.nix`, `import-tree.nix` and
   the host's home aspect or the importer.
 - **Install through the module when one exists** (`programs.<x>.enable`,
   `services.<x>`), so others can read `config.programs.<x>.package`. Skip
-  modules that take over mutable app state (firefox profiles, discord/obsidian
-  settings).
+  modules that take over mutable app state (discord/obsidian settings).
 - **A feature delivers everything it relies on.** Any aspect imported alone
   works: tools it calls are on its own PATH (wrapper or `extraPackages`),
   commands are store paths (`lib.getExe config.programs.<x>.package`), fonts it
