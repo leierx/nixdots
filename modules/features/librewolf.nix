@@ -1,0 +1,77 @@
+{
+  flake.modules.homeManager.librewolf =
+    { lib, ... }:
+    let
+      theme = "{487b9893-d527-4ff9-95b3-395b4fd02731}";
+    in
+    {
+      programs.librewolf = {
+        enable = true;
+
+        policies = {
+          ExtensionSettings =
+            lib.mapAttrs
+              (
+                _: extension:
+                {
+                  installation_mode = "force_installed";
+                  install_url = "https://addons.mozilla.org/firefox/downloads/latest/${extension.slug}/latest.xpi";
+                }
+                // removeAttrs extension [ "slug" ]
+              )
+              {
+                "uBlock0@raymondhill.net" = {
+                  slug = "ublock-origin";
+                  default_area = "navbar";
+                };
+                "{446900e4-71c2-419f-a6a7-df9c091e268b}" = {
+                  slug = "bitwarden-password-manager";
+                  default_area = "navbar";
+                };
+                "sponsorBlocker@ajay.app" = {
+                  slug = "sponsorblock";
+                  default_area = "navbar";
+                };
+                "4chanx@gay.homo".slug = "4chanx";
+                "{9959496f-a6b0-4bf4-a77d-0c1697b50f96}".slug = "pokemon-showdown-type-helper";
+                ${theme}.slug = "dark-theme-extra-dark";
+              };
+
+          "3rdparty".Extensions."uBlock0@raymondhill.net".toOverwrite.filters = [
+            "||dragonballdle.app/kalory.jpg$image"
+            "||ad1n.net^$popup"
+            "||dslvnp.com^$popup"
+            "||goddess-game.com^$popup"
+            "||dstmsz.click^$popup"
+          ];
+
+          EncryptedMediaExtensions.Enabled = true;
+        };
+
+        profiles.default = {
+          settings = {
+            "browser.startup.page" = 3;
+            "browser.ctrlTab.sortByRecentlyUsed" = true;
+            "browser.newtabpage.enabled" = false;
+            "browser.toolbars.bookmarks.visibility" = "never";
+            "general.autoScroll" = true;
+            "intl.accept_languages" = "nb,en-us,en";
+            "extensions.activeThemeID" = theme;
+
+            # LibreWolf clears cookies and site data on every close
+            "privacy.sanitize.sanitizeOnShutdown" = false;
+
+            "media.gmp-manager.updateEnabled" = true;
+            "media.gmp-widevinecdm.enabled" = true;
+            "permissions.default.media-key-system-access" = 1;
+          };
+
+          search = {
+            force = true;
+            default = "startpage";
+            privateDefault = "startpage";
+          };
+        };
+      };
+    };
+}

@@ -1,7 +1,8 @@
-{
+root: {
   flake.modules.homeManager.desktop-apps =
     { lib, pkgs, ... }:
     let
+      browser = "librewolf.desktop";
       imageViewer = "org.gnome.Loupe.desktop";
       videoPlayer = "io.github.celluloid_player.Celluloid.desktop";
       documentViewer = "org.gnome.Papers.desktop";
@@ -60,11 +61,12 @@
       '';
     in
     {
+      imports = [ root.config.flake.modules.homeManager.librewolf ];
+
       home.packages = with pkgs; [
         mousepad
         spotify
         pwvucontrol
-        firefox-bin
         obsidian
         discord-canary
         celluloid
@@ -77,6 +79,12 @@
         "Default Applications" =
           lib.genAttrs images (_: imageViewer)
           // lib.genAttrs videos (_: videoPlayer)
+          // lib.genAttrs [
+            "application/xhtml+xml"
+            "text/html"
+            "x-scheme-handler/http"
+            "x-scheme-handler/https"
+          ] (_: browser)
           // {
             "application/pdf" = documentViewer;
           };

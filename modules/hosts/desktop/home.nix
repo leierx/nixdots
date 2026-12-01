@@ -1,6 +1,11 @@
 root: {
   flake.modules.homeManager."nixosConfigurations/desktop/home" =
-    { pkgs, lib, ... }:
+    {
+      config,
+      pkgs,
+      lib,
+      ...
+    }:
     {
       imports = with root.config.flake.modules.homeManager; [
         homelab
@@ -31,7 +36,7 @@ root: {
           {
             _args = [
               "hyprland.start"
-              (lib.generators.mkLuaInline ''function() hl.exec_cmd("${lib.getExe pkgs.firefox-bin}", {monitor = "DP-1"}) end'')
+              (lib.generators.mkLuaInline ''function() hl.exec_cmd("${lib.getExe config.programs.librewolf.finalPackage}", {monitor = "DP-1"}) end'')
             ];
           }
         ];
