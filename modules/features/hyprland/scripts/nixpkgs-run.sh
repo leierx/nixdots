@@ -108,7 +108,7 @@ sandbox=(
   --property=PrivateTmp=yes
   --property="TemporaryFileSystem=$HOME:mode=0700"
   --property="TemporaryFileSystem=$runtime:mode=0700"
-  # The daemon would let it write to the store, the buses ask anything outside to, podman's socket act as root, and evdev, uinput and uhid read or type keys.
+  # The daemon would let it write to the store, the buses ask anything outside to, podman's socket act as root, and evdev, uinput, uhid and raw USB (a keyboard's firmware) read or type keys.
   --property=InaccessiblePaths=-/nix/var/nix/daemon-socket
   --property=InaccessiblePaths=-/run/dbus
   --property=InaccessiblePaths=-/run/podman
@@ -116,6 +116,7 @@ sandbox=(
   --property=InaccessiblePaths=-/dev/input
   --property=InaccessiblePaths=-/dev/uinput
   --property=InaccessiblePaths=-/dev/uhid
+  --property=InaccessiblePaths=-/dev/bus/usb
   --property="BindPaths=$wayland/socket:$runtime/$display"
   --property="BindPaths=-$runtime/pipewire-0"
   --property="BindPaths=-$runtime/pulse/native"
@@ -125,6 +126,20 @@ sandbox=(
   --property="BindReadOnlyPaths=-$config/fontconfig"
   --property="BindReadOnlyPaths=-$HOME/.icons"
 )
+# A keyboard's raw HID reads its keys or flashes it, and udev rules hand some to the user (ZSA's); pads keep theirs. Paths take no globs, so those plugged in now.
+for node in /dev/hidraw*; do
+  [ -e "$node" ] || continue
+  hid=$(readlink -f "/sys/class/hidraw/${node#/dev/}/device")
+  # A USB keyboard's raw HID is an interface beside the one typing, a receiver's beside the keyboards paired to it.
+  if [ -e "${hid%/*}/bInterfaceClass" ]; then hid=${hid%/*/*}; fi
+  while read -r input; do
+    if [ "$(udevadm info --query=property --property=ID_INPUT_KEYBOARD --value --path="$input")" = 1 ]; then
+      sandbox+=(--property="InaccessiblePaths=-$node")
+      break
+    fi
+  done < <(find "$hid" -maxdepth 5 -path '*/input/input*' -prune)
+done
+
 for var in WAYLAND_DISPLAY DISPLAY XDG_CURRENT_DESKTOP XDG_SESSION_TYPE XCURSOR_THEME XCURSOR_SIZE; do
   if [ -n "${!var:-}" ]; then
     sandbox+=(--setenv="$var")

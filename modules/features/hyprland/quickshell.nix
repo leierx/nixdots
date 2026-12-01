@@ -146,6 +146,7 @@ in
         runtimeInputs = [
           osConfig.nix.package
           pkgs.coreutils
+          pkgs.findutils
           pkgs.gnugrep
           pkgs.gnused
           pkgs.jq
