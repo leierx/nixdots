@@ -40,6 +40,35 @@ in
       # session services run under Hyprland only
       wayland.systemd.target = "hyprland-session.target";
 
+      # Hyprland ends the session only on a clean exit; after a crash its services looped on no compositor into the next login, on the dead one's environment.
+      systemd.user.services.hyprland-watch = {
+        Unit = {
+          Description = "End the session's services when Hyprland dies";
+          PartOf = [ config.wayland.systemd.target ];
+        };
+        Service = {
+          ExecStart = lib.getExe (
+            pkgs.writeShellApplication {
+              name = "hyprland-watch";
+              runtimeInputs = [
+                pkgs.util-linux
+                osConfig.systemd.package
+              ];
+              text = ''
+                read -r pid <"$XDG_RUNTIME_DIR/hypr/$HYPRLAND_INSTANCE_SIGNATURE/hyprland.lock"
+                waitpid "$pid"
+                systemctl --user unset-environment DISPLAY WAYLAND_DISPLAY HYPRLAND_INSTANCE_SIGNATURE
+                systemctl --user --no-block stop graphical-session.target
+              '';
+            }
+          );
+          # started before Hyprland's environment is imported, it finds no instance
+          Restart = "on-failure";
+          RestartSec = 1;
+        };
+        Install.WantedBy = [ config.wayland.systemd.target ];
+      };
+
       services.cliphist.enable = true;
       # the history persists in the cache dir; each Hyprland session starts with it empty
       systemd.user.services.cliphist.Service.ExecStartPre =

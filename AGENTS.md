@@ -299,6 +299,12 @@ fprintd, NetworkManager), so it needs the NixOS half.
   hypridle, hyprpolkitagent, hyprpaper (a config reload restarts it),
   hyprsunset (`--identity`, untinted; the control centre's night light). No
   nm-applet. A service for another compositor needs its own target.
+  Hyprland stops the target only on a clean exit, so `hyprland-watch` waits on
+  its pid (`hyprland.lock`) and does the same when it dies: the display
+  variables unset, `graphical-session.target` stopped. Without it the session's
+  services looped on no compositor (the shell dumping core each second), the
+  user manager lingers, and the next login, finding the target up, left them on
+  the dead instance's environment.
 - **Monitors**: [hyprmoncfg](https://github.com/crmne/hyprmoncfg) (unstable,
   built against the pinned Hyprland). Profiles are declared only
   (`hyprmoncfg.profiles`, outputs by EDID, each its own VRR mode, workspace planning off) into one
