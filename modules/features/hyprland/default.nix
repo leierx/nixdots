@@ -34,6 +34,9 @@ in
         })
       ];
 
+      # UWSM would start XDG autostart entries (nm-applet, PikaBackup's monitor); the session's services are declared here
+      systemd.user.generators.systemd-xdg-autostart-generator = "/dev/null";
+
       # graphical-desktop's default, ~700 MB of voices for text-to-speech nothing here uses
       services.speechd.enable = false;
 
@@ -56,10 +59,6 @@ in
     }:
     {
       home.packages = [ pkgs.wl-clipboard ];
-
-      # UWSM would start XDG autostart entries (nm-applet, PikaBackup's monitor); the session's services are declared here
-      xdg.configFile."systemd/user-generators/systemd-xdg-autostart-generator".source =
-        config.lib.file.mkOutOfStoreSymlink "/dev/null";
 
       services.cliphist.enable = true;
       # the history persists in the cache dir; each Hyprland session starts with it empty
