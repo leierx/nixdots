@@ -159,7 +159,7 @@ take `root@{ inputs, lib, ... }:` and read `root.config.<option>`.
 | `bluetooth.nix` | HM | `bluetooth` | `bluetui` when the host has `hardware.bluetooth` (`osConfig`); the control centre's Bluetooth Settings |
 | `boot.nix` | nixos | `boot`, `systemd-boot` | GRUB on EFI (themed); `systemd-boot` `mkForce`s GRUB off, conflicts by design, unused |
 | `desktop-apps.nix` | HM | `desktop-apps` | GUI apps every workstation gets (imports `librewolf`); LibreWolf, Loupe, Celluloid and Papers the default browser, image viewer, video player and PDF viewer through `~/.local/share/applications/mimeapps.list` (below the mutable `~/.config/mimeapps.list`, which apps write and "Open With" overrides); Celluloid on an mpv.conf (`hwdec=auto-safe`, its default is software; `profile=fast`) and graphics offload via dconf |
-| `display-manager.nix` | nixos | `display-manager` | ly |
+| `display-manager.nix` | nixos | `display-manager` | ly (its session, Hyprland under UWSM, from `hyprland/`) |
 | `doas.nix` | nixos | `doas` | doas replaces sudo (`doas-sudo-shim`); wheel `noPass`, no `keepenv`, passes only `LANG`, `NIX_PATH`, `SUDO_*` (plus the module's own `SSH_AUTH_SOCK`, `TERMINFO`, `TERMINFO_DIRS`) |
 | `documentation.nix` | nixos, HM | `documentation` | NixOS manual, info pages and `/share/doc` off; man pages kept, with `apropos` caches (the system's built by a `mandb` service, the home's with each generation) |
 | `gaming.nix` | nixos | `gaming` | Steam + proton-ge |
@@ -293,18 +293,22 @@ fprintd, NetworkManager), so it needs the NixOS half.
   library as `hs` (`hs.dsp.focus`, `hs.dsp.window.move`). Monitor *k*'s
   workspaces are `k*n+1 … (k+1)*n`, shown as `1 … n`; *k* is the monitor id,
   which Hyprland reuses per connector name.
-- **Session daemons** are HM user services on `hyprland-session.target` via
-  `wayland.systemd.target`, which Hyprland ≥ 0.57 starts itself (HM's bounce
-  off, environment import only): quickshell, cliphist (wiped at start), hyprmoncfgd,
-  hypridle, hyprpolkitagent, hyprpaper (a config reload restarts it),
-  hyprsunset (`--identity`, untinted; the control centre's night light). No
-  nm-applet. A service for another compositor needs its own target.
-  Hyprland stops the target only on a clean exit, so `hyprland-watch` waits on
-  its pid (`hyprland.lock`) and does the same when it dies: the display
-  variables unset, `graphical-session.target` stopped. Without it the session's
-  services looped on no compositor (the shell dumping core each second), the
-  user manager lingers, and the next login, finding the target up, left them on
-  the dead instance's environment.
+- **Session daemons** are HM user services on `graphical-session.target`
+  (HM's default `wayland.systemd.target`; its `hyprland-session.target` off):
+  quickshell, cliphist (wiped at start), hyprmoncfgd, hypridle,
+  hyprpolkitagent, hyprpaper (a config reload restarts it), hyprsunset
+  (`--identity`, untinted; the control centre's night light). No nm-applet.
+- **UWSM** runs Hyprland as `wayland-wm@Hyprland.service`, which
+  `graphical-session.target` is bound to: Hyprland exiting or crashing stops
+  every session service, and the login ends. ly's one session (the NixOS half
+  `mkForce`s `sessionPackages`) is `uwsm start -e -D Hyprland -- Hyprland`:
+  the package's entries run start-hyprland, which restarts a crashed Hyprland
+  in safe mode under the same services (so its missing-watchdog warning is
+  off), and `programs.uwsm.waylandCompositors` takes a path, which UWSM refuses
+  for the unreadable `cap_sys_nice` wrapper in `/run/wrappers/bin`. Hyprland
+  under systemd exports nothing itself, so a `hyprland.start` handler runs
+  `uwsm finalize`. XDG autostart's generator is masked, or UWSM would start
+  nm-applet and PikaBackup's monitor. A change here shows at the next login.
 - **Monitors**: [hyprmoncfg](https://github.com/crmne/hyprmoncfg) (unstable,
   built against the pinned Hyprland). Profiles are declared only
   (`hyprmoncfg.profiles`, outputs by EDID, each its own VRR mode, workspace planning off) into one

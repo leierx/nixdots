@@ -5,14 +5,34 @@ let
 in
 {
   flake.modules.nixos.hyprland =
-    { pkgs, ... }:
+    { config, pkgs, ... }:
     {
       programs.hyprland = {
         enable = true;
         package = inputs.hyprland.packages.${pkgs.stdenv.hostPlatform.system}.hyprland;
         portalPackage =
           inputs.hyprland.packages.${pkgs.stdenv.hostPlatform.system}.xdg-desktop-portal-hyprland;
+        # Hyprland as a unit graphical-session.target is bound to, so its services end with it, a crash too
+        withUWSM = true;
       };
+
+      # The package's entries run start-hyprland, which restarts a crashed Hyprland under the same services, and
+      # `waylandCompositors` takes a path, which UWSM refuses for the unreadable cap_sys_nice wrapper: Hyprland from PATH.
+      services.displayManager.sessionPackages = lib.mkForce [
+        (pkgs.writeTextFile {
+          name = "hyprland-session";
+          destination = "/share/wayland-sessions/hyprland.desktop";
+          text = ''
+            [Desktop Entry]
+            Name=Hyprland
+            Comment=Hyprland managed by UWSM
+            Exec=${lib.getExe config.programs.uwsm.package} start -e -D Hyprland -- Hyprland
+            DesktopNames=Hyprland
+            Type=Application
+          '';
+          derivationArgs.passthru.providedSessions = [ "hyprland" ];
+        })
+      ];
 
       # graphical-desktop's default, ~700 MB of voices for text-to-speech nothing here uses
       services.speechd.enable = false;
@@ -37,37 +57,9 @@ in
     {
       home.packages = [ pkgs.wl-clipboard ];
 
-      # session services run under Hyprland only
-      wayland.systemd.target = "hyprland-session.target";
-
-      # Hyprland ends the session only on a clean exit; after a crash its services looped on no compositor into the next login, on the dead one's environment.
-      systemd.user.services.hyprland-watch = {
-        Unit = {
-          Description = "End the session's services when Hyprland dies";
-          PartOf = [ config.wayland.systemd.target ];
-        };
-        Service = {
-          ExecStart = lib.getExe (
-            pkgs.writeShellApplication {
-              name = "hyprland-watch";
-              runtimeInputs = [
-                pkgs.util-linux
-                osConfig.systemd.package
-              ];
-              text = ''
-                read -r pid <"$XDG_RUNTIME_DIR/hypr/$HYPRLAND_INSTANCE_SIGNATURE/hyprland.lock"
-                waitpid "$pid"
-                systemctl --user unset-environment DISPLAY WAYLAND_DISPLAY HYPRLAND_INSTANCE_SIGNATURE
-                systemctl --user --no-block stop graphical-session.target
-              '';
-            }
-          );
-          # started before Hyprland's environment is imported, it finds no instance
-          Restart = "on-failure";
-          RestartSec = 1;
-        };
-        Install.WantedBy = [ config.wayland.systemd.target ];
-      };
+      # UWSM would start XDG autostart entries (nm-applet, PikaBackup's monitor); the session's services are declared here
+      xdg.configFile."systemd/user-generators/systemd-xdg-autostart-generator".source =
+        config.lib.file.mkOutOfStoreSymlink "/dev/null";
 
       services.cliphist.enable = true;
       # the history persists in the cache dir; each Hyprland session starts with it empty
@@ -94,8 +86,8 @@ in
         package = osConfig.programs.hyprland.package;
         # xdph ≥ 0.57 dropped the `hyprland` arg home-manager overrides; NixOS owns the portals
         portalPackage = null;
-        # Hyprland ≥ 0.57 starts hyprland-session.target itself; keep only the env import
-        systemd.extraCommands = [ ];
+        # UWSM starts graphical-session.target; Hyprland, under systemd, exports nothing itself
+        systemd.enable = false;
         settings = {
           mod._var = "SUPER";
 
@@ -150,6 +142,8 @@ in
               on_focus_under_fullscreen = 0;
               middle_click_paste = false;
               disable_autoreload = true;
+              # UWSM runs Hyprland without start-hyprland, whose restart after a crash would keep its services
+              disable_watchdog_warning = true;
               # a crashed hyprlock can be restarted instead of leaving the session dead
               allow_session_lock_restore = true;
             };
@@ -185,6 +179,8 @@ in
             [
               # a reload redraws the wallpaper if it was lost
               (mkExecOn "config.reloaded" "systemctl --user try-restart hyprpaper.service")
+              # hands UWSM the display and instance signature, so graphical-session.target starts
+              (mkExecOn "hyprland.start" "${lib.getExe osConfig.programs.uwsm.package} finalize")
             ];
         };
       };
