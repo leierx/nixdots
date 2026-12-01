@@ -656,12 +656,10 @@ icon theme, hostname, uptime).
   `PrivateTmp`, tmpfs over `$HOME` and `$XDG_RUNTIME_DIR`, only PipeWire, X11
   and GTK/fontconfig/cursor settings bound back, no nix daemon, D-Bus or
   podman socket (the user is in `podman`, so rootful podman is root), and no
-  `/dev/input`, `/dev/uinput`, `/dev/uhid`, `/dev/bus/usb` or a keyboard's
-  `hidraw` (reading or typing keys, or flashing a keyboard: ZSA's rules hand
-  theirs to the user, the Voyager's `0666`). Paths take no globs, so a keyboard's
-  `hidraw` is found at launch (a USB device or HID device with an
-  `ID_INPUT_KEYBOARD` input); one plugged in later is reachable. The GPU,
-  cameras, pads' `hidraw` and `/dev/fuse` stay.
+  device but `/dev`'s pseudo-devices (`PrivateDevices`): no GPU (Mesa renders
+  in software), camera, fuse, or input, raw HID and USB node that reads or
+  types keys or flashes a keyboard (ZSA's rules hand theirs to the user, the
+  Voyager's `0666`), one plugged in later included.
   Wayland through its own `security-context` socket, so Hyprland hides
   protocols that type into or capture other windows (X11 apps still share
   Xwayland). Desktop-entry programs run alone, others in wezterm, held open on

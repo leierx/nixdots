@@ -1,6 +1,5 @@
 - Lead, qs-test speed: a snapshot reads the probe over its socket with curl (~12 ms) rather than a `qs ipc` process (~40 ms, most of it Qt starting), ~72 ms in all with hyprctl and jq where it was ~105; the fuzz still looks 130 ms after each action, as sooner it catches its 150 ms colour changes midway step after step. Waits still poll every 100 ms: at 50 ms a full run failed four cases, as many as HEAD's own under the same load (different ones), so the races need more runs than were made. Dropped: a QML disk cache (Quickshell's `qs:@/` URLs bypass it), `alone` jobs overlapping the parallel tail (LPT ends within ~2 s), skipping clean fakes or unchanged monitors (state leaks between cases for ~0.1 s each).
 - On NixOS 26.11: `nautilus.nix` back to `pkgs` and `services.gnome.{sushi,localsearch}`, and `pkgs.xdg-desktop-portal-gnome` (GNOME 51 from `pkgs.unstable` until then, for Sushi on GTK4).
-- nixpkgs-run hides a keyboard's `hidraw` only if it is plugged in at launch: one plugged in while a sandboxed program runs is reachable (`InaccessiblePaths` takes no globs, and `PrivateDevices` would also take cameras, pads and fuse).
 
 ## Upstream
 
