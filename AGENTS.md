@@ -46,7 +46,7 @@ flake-parts; the substrate is hand-rolled in `flake.nix`, `import-tree.nix` and
 flake.nix                 entry point: evalModules { class = "flake"; ... }
 import-tree.nix           dir -> module that imports every .nix beneath it
 README.md, AGENTS.md      user doc, this file
-TODO.md                   plain bullets, no headings: upstream candidates, leads, what is left open
+TODO.md                   plain bullets: leads, what is left open; upstream candidates under `## Upstream`, always last
 
 modules/flake/            the substrate
 modules/features/         one flat file per feature (+ hyprland/, moonshine/, neovim/, pi-agent/, tmux/)
