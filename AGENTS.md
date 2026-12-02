@@ -259,7 +259,12 @@ store's `claude-code`, since the Agent SDK's bundled CLI cannot exec on NixOS),
 the `commit-style` and `design-board` skills, a `bell` extension (BEL on finish
 or prompt) and `tmux-session` (session file in pane option `@pi_session`). pi
 packages are pinned in `settings.packages`, installed by pi with nixpkgs' `npm`
-into `~/.pi/agent/npm`.
+into `~/.pi/agent/npm`: tintinweb's `pi-subagents` and `pi-tasks` (`tasks-config.json`
+keeps task files under the agent dir, not in each repository), and
+`pi-ask-user` without its skill, which orders a question before every
+consequential step, against `APPEND_SYSTEM.md`. A version bump in `packages`
+takes `pi install <source>`; `pi update --extensions` leaves pinned versions
+as installed.
 
 Sharp edges: with `mutableSettings = true`, removing a declared key from
 `settings` does not delete it from the existing `settings.json`; delete it by

@@ -87,8 +87,12 @@
 
           packages = [
             "npm:@tintinweb/pi-subagents@0.26.3"
-            "npm:@juicesharp/rpiv-ask-user-question@2.16.0"
-            "npm:@juicesharp/rpiv-todo@2.16.0"
+            "npm:@tintinweb/pi-tasks@0.9.1"
+            # its skill orders the model to ask before every consequential step, against APPEND_SYSTEM.md
+            {
+              source = "npm:pi-ask-user@0.17.2";
+              skills = [ ];
+            }
             # fork for provider.waitForUsageReset until elidickinson/pi-claude-bridge#289 is released
             "git:github.com/leierx/pi-claude-bridge@48f2f94a780df4bec9712e9ebb0bd5ddc65601f8"
           ];
@@ -112,6 +116,9 @@
           provider.pathToClaudeCodeExecutable = lib.getExe unstablePkgs.claude-code;
           provider.waitForUsageReset = true;
         };
+
+        # task files under the agent dir, not in each repository's .pi/tasks
+        "${cfgDir}/tasks-config.json".text = builtins.toJSON { taskScope = "session-global"; };
 
         "${cfgDir}/extensions/bell.ts".source = ./extensions/bell.ts;
 
