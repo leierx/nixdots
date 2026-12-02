@@ -10,7 +10,7 @@
 - If a dependency's source is available locally, read it instead of guessing its behavior.
 
 ## Asking
-- Ask with `ask_user`, not prose, when the request is materially ambiguous or the choice is a preference trade-off that is costly to reverse: architecture, schema or API contracts, security, new dependencies, destructive actions.
+- Ask with `ask_user_question`, not prose, when the request is materially ambiguous or the choice is a preference trade-off that is costly to reverse: architecture, schema or API contracts, security, new dependencies, destructive actions.
 - Otherwise proceed and state the assumption; several valid approaches alone is not a reason to ask.
 - Gather context with tools first; ask only what they can't answer. Put independent questions in one call.
 
