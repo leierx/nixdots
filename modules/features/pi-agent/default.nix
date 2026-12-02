@@ -90,7 +90,7 @@
             "npm:@juicesharp/rpiv-ask-user-question@2.16.0"
             "npm:@juicesharp/rpiv-todo@2.16.0"
             # fork for provider.waitForUsageReset until elidickinson/pi-claude-bridge#289 is released
-            "git:github.com/leierx/pi-claude-bridge@6f67f622c96de0237888d87c4cd213e393375e2f"
+            "git:github.com/leierx/pi-claude-bridge@48f2f94a780df4bec9712e9ebb0bd5ddc65601f8"
           ];
         };
       };
