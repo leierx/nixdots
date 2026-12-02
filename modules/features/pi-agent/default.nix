@@ -53,14 +53,16 @@
           pkgs.nodejs
           unstablePkgs.claude-code
           (pkgs.python3.withPackages (ps: [ ps.pyyaml ]))
+          pkgs.jq
           pkgs.yq-go
-          pkgs.dnsutils
+          pkgs.bind.dnsutils
           pkgs.file
           pkgs.openssl
           pkgs.unzip
           pkgs.xxd
-        ];
-        appendSystem = ./APPEND_SYSTEM.md;
+        ]
+        ++ lib.optional pkgs.stdenv.hostPlatform.isLinux pkgs.wl-clipboard;
+        context = ./AGENTS.md;
         mutableSettings = true;
 
         settings = {
@@ -71,7 +73,8 @@
           collapseChangelog = true;
           quietStartup = "header";
           hideThinkingBlock = true;
-          modelThinkingLevels."github-copilot/claude-opus-5.5" = "high";
+          # 1M context window: compact around ~300k instead of ~984k
+          compaction.modelOverrides."claude-bridge/claude-opus-5-5".reserveTokens = 700000;
 
           npmCommand = [ (lib.getExe' pkgs.nodejs "npm") ];
 
@@ -101,23 +104,42 @@
         ];
       };
 
-      home.sessionVariables.PI_CLIPBOARD_OSC52 = "1";
-
-      home.file = {
-        "${cfgDir}/skills/commit-style/SKILL.md".source = ./skills/commit-style/SKILL.md;
-
-        "${cfgDir}/skills/design-board".source = ./skills/design-board;
-
-        "${cfgDir}/claude-bridge.json".text = builtins.toJSON {
-          provider.pathToClaudeCodeExecutable = lib.getExe unstablePkgs.claude-code;
-          provider.waitForUsageReset = true;
-        };
-
-        "${cfgDir}/extensions/bell.ts".source = ./extensions/bell.ts;
-
-        "${cfgDir}/extensions/tmux-session.ts".source = pkgs.replaceVars ./extensions/tmux-session.ts {
-          tmux = lib.getExe config.programs.tmux.package;
-        };
+      home.sessionVariables = {
+        PI_CLIPBOARD_OSC52 = "1";
+        # default 2 can deadlock when parallel in-process subagents use codemode
+        PI_CODEMODE_MAX_WORKERS = "4";
       };
+
+      # default ctrl+] is unreachable on Norwegian layout (AltGr+9)
+      xdg.configFile."rpiv-ask-user-question/config.json".text = builtins.toJSON {
+        collapseKey = "alt+o";
+      };
+
+      home.file = lib.mkMerge [
+        {
+          "${cfgDir}/skills/commit-style/SKILL.md".source = ./skills/commit-style/SKILL.md;
+
+          "${cfgDir}/skills/design-board".source = ./skills/design-board;
+
+          "${cfgDir}/prompts/obvious.md".source = ./prompts/obvious.md;
+
+          "${cfgDir}/claude-bridge.json".text = builtins.toJSON {
+            provider.pathToClaudeCodeExecutable = lib.getExe unstablePkgs.claude-code;
+            provider.waitForUsageReset = true;
+          };
+
+          # keep ~5k-token SubagentWorkflow docs out of context until tool_search loads it
+          "${cfgDir}/subagents.json".text = builtins.toJSON {
+            workflowToolExposure = "deferred";
+          };
+
+          "${cfgDir}/extensions/bell.ts".source = ./extensions/bell.ts;
+        }
+        (lib.mkIf config.programs.tmux.enable {
+          "${cfgDir}/extensions/tmux-session.ts".source = pkgs.replaceVars ./extensions/tmux-session.ts {
+            tmux = lib.getExe config.programs.tmux.package;
+          };
+        })
+      ];
     };
 }

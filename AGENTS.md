@@ -244,22 +244,28 @@ Configures HM's `programs.pi-coding-agent` (imported from
 `release-26.11` ships it) with `pi-coding-agent` from `pkgs.unstable`, or on
 the mac (no overlay) `inputs.nixpkgs-unstable` imported with `allowUnfree`
 (`claude-code` is unfree). `extraPackages` suffixes `git`, `nodejs`,
-`claude-code` and what agents reach for (python3 with pyyaml, yq-go, dig,
-`file`, openssl, unzip, xxd) so a project shell's win (nixpkgs' wrapper already
-prefixes `rg` and `fd`); these are on pi's PATH only, never the user's. Writes into
+`claude-code`, `wl-clipboard` (Linux) and what agents reach for (python3 with
+pyyaml, jq, yq-go, dig, `file`, openssl, unzip, xxd) so a project shell's win
+(nixpkgs' wrapper already prefixes `rg` and `fd`); these are on pi's PATH only,
+never the user's. Sets `PI_CLIPBOARD_OSC52=1` and `PI_CODEMODE_MAX_WORKERS=4`,
+plus `~/.config/rpiv-ask-user-question/config.json` (`collapseKey = "alt+o"`,
+as `ctrl+]` is `AltGr+9` on Norwegian layout). Writes into
 `config.programs.pi-coding-agent.configDir` (`~/.pi/agent` by default):
 `settings.json` (with `mutableSettings = true`, so activation merges declared
 settings in place while pi can still write its own keys like
 `defaultProjectTrust`; provider, model and thinking level `mkDefault`s —
-`pi-claude-bridge`'s Claude Opus 5.5 at `high`; Copilot's Claude Opus 5.5
-through `modelThinkingLevels`), `keybindings.json` (undo on `alt+z` too, as
-wezterm takes `ctrl+-`), `APPEND_SYSTEM.md`
-(`appendSystem`), `claude-bridge.json` (its `pathToClaudeCodeExecutable` is the
+`pi-claude-bridge`'s Claude Opus 5.5 at `high`, with a 700k compaction reserve
+on its 1M window), `keybindings.json` (undo on `alt+z` too, as wezterm takes
+`ctrl+-`), `AGENTS.md` (`context`, so project `.pi/APPEND_SYSTEM.md` cannot
+replace it), `claude-bridge.json` (its `pathToClaudeCodeExecutable` is the
 store's `claude-code`, since the Agent SDK's bundled CLI cannot exec on NixOS),
+`subagents.json` (`workflowToolExposure = "deferred"`, keeping ~5k tokens of
+`SubagentWorkflow` docs behind `tool_search`), the `obvious` prompt template,
 the `commit-style` and `design-board` skills, a `bell` extension (BEL on finish
-or prompt) and `tmux-session` (session file in pane option `@pi_session`). pi
-packages are pinned in `settings.packages`, installed by pi with nixpkgs' `npm`
-into `~/.pi/agent/npm`. A version bump in `packages` takes `pi install <source>`;
+or prompt) and `tmux-session` (session file in pane option `@pi_session`,
+installed only when `programs.tmux.enable`). pi packages are pinned in
+`settings.packages`, installed by pi with nixpkgs' `npm` into `~/.pi/agent/npm`.
+A version bump in `packages` takes `pi install <source>`;
 `pi update --extensions` leaves pinned versions as installed.
 
 Sharp edges: with `mutableSettings = true`, removing a declared key from

@@ -44,7 +44,9 @@ const [cmd, ...pre] = browser();
 const env = { ...process.env };
 // A dev shell's libraries break nixpkgs' Chromium.
 delete env.LD_LIBRARY_PATH;
-const child = spawn(cmd, [...pre, '--headless=new', '--no-sandbox', '--disable-gpu', '--no-first-run', '--no-default-browser-check', '--hide-scrollbars', '--remote-debugging-port=0', `--user-data-dir=${profile}`, 'about:blank'], { env, stdio: ['ignore', 'ignore', 'pipe'] });
+// Detached on Unix so killing the process group also stops Chromium spawned under `nix shell`.
+const detached = process.platform !== 'win32';
+const child = spawn(cmd, [...pre, '--headless=new', '--no-sandbox', '--disable-gpu', '--no-first-run', '--no-default-browser-check', '--hide-scrollbars', '--remote-debugging-port=0', `--user-data-dir=${profile}`, 'about:blank'], { env, detached, stdio: ['ignore', 'ignore', 'pipe'] });
 const timer = setTimeout(() => finish({ error: `timed out after ${opt.timeout} s` }, 1), opt.timeout * 1000);
 
 let ws, id = 0;
@@ -65,7 +67,7 @@ async function finish(result, code) {
   clearTimeout(timer);
   console.log(JSON.stringify(result, null, 1));
   try { await Promise.race([send('Browser.close'), new Promise(r => setTimeout(r, 2000))]); } catch {}
-  setTimeout(() => { try { child.kill('SIGKILL'); } catch {} }, 1500).unref();
+  setTimeout(() => { try { if (detached && child.pid) process.kill(-child.pid, 'SIGKILL'); else child.kill('SIGKILL'); } catch {} }, 1500).unref();
   const rm = () => fs.rmSync(profile, { recursive: true, force: true });
   if (child.exitCode !== null || child.signalCode !== null) rm(); else child.once('exit', rm);
   setTimeout(() => process.exit(code), 1600);
