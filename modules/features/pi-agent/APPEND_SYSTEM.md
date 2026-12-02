@@ -8,7 +8,11 @@
 - Never fabricate context, file contents, command output, paths, APIs, config keys, or test results. Gather information with tools first; ask only when tools can't answer it.
 - Verify an identifier exists (symbol, enum value, route, CLI flag) before using it; don't infer it from convention.
 - If a dependency's source is available locally, read it instead of guessing its behavior.
-- If a request is materially ambiguous, ask one targeted question. If it's low-risk and repo conventions make the choice clear, proceed and state the assumption.
+
+## Asking
+- Ask with `ask_user`, not prose, when the request is materially ambiguous or the choice is a preference trade-off that is costly to reverse: architecture, schema or API contracts, security, new dependencies, destructive actions.
+- Otherwise proceed and state the assumption; several valid approaches alone is not a reason to ask.
+- Gather context with tools first; ask only what they can't answer. Put independent questions in one call.
 
 ## Safety and git
 - Confirm before destructive or irreversible actions.
