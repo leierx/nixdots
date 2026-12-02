@@ -27,6 +27,7 @@ root: {
   flake.modules.homeManager.base.imports = with root.config.flake.modules.homeManager; [
     documentation
     git
+    opencode
     pi-agent
     ssh
     tmux
