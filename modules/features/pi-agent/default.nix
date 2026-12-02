@@ -64,26 +64,34 @@
         mutableSettings = true;
 
         settings = {
+          "$schema" = "https://pi.dev/schemas/settings.schema.json";
           defaultProvider = lib.mkDefault "claude-bridge";
           defaultModel = lib.mkDefault "claude-opus-5-5";
           defaultThinkingLevel = lib.mkDefault "high";
-          enableInstallTelemetry = false;
           collapseChangelog = true;
-          quietStartup = true;
+          quietStartup = "header";
           hideThinkingBlock = true;
           modelThinkingLevels."github-copilot/claude-opus-5.5" = "high";
           tuiMode = "regular";
+          cacheWarming = "idle";
+          sessionShareDestination = "gist";
+          notices = {
+            cacheMisses = true;
+            cacheWarming = true;
+            compactionCosts = true;
+            reasoningDrops = true;
+          };
 
           npmCommand = [ (lib.getExe' pkgs.nodejs "npm") ];
 
+          extensions = [ "-builtin:llama.cpp" ];
+
           defaultTools = [
-            "read"
-            "bash"
-            "edit"
-            "write"
-            "grep"
-            "find"
-            "ls"
+            "+grep"
+            "+find"
+            "+ls"
+            "+codemode"
+            "+tool_search"
           ];
 
           packages = [
@@ -101,6 +109,8 @@
           top_p = 0.95;
         };
       };
+
+      home.sessionVariables.PI_CLIPBOARD_OSC52 = "1";
 
       home.file = {
         "${cfgDir}/skills/commit-style/SKILL.md".source = ./skills/commit-style/SKILL.md;
