@@ -200,7 +200,7 @@ qst stays '.panel == "nixpkgs" and .field == "zz"' 1
 qst case "Return pressed twice on a row launches it once"
 export QS_TEST_MONITORS="DP-1:1920x1080:1"
 qst reset > /dev/null
-# Qt, when the launcher closes while its list is still building rows (TODO.md).
+# Qt, when the launcher closes while its list is still building rows (QTBUG-86578).
 qst expect --may 'DelegateModel::cancel: index out range'
 # Logged, not started: a real app in the session would only cost the case its time.
 : > "$QS_TEST_DIR/no-launch"
@@ -223,7 +223,7 @@ qst stays '.panel == ""' 0.5
 qst case "a launch counts in the app's rank, and ids unused for over a year leave the file"
 export QS_TEST_MONITORS="DP-1:1920x1080:1"
 qst reset > /dev/null
-# Qt, when the launcher closes while its list is still building rows (TODO.md).
+# Qt, when the launcher closes while its list is still building rows (QTBUG-86578).
 qst expect --may 'DelegateModel::cancel: index out range'
 : > "$QS_TEST_DIR/no-launch"
 state=$(dirname "$(qst state .historyFile | jq -r .)")

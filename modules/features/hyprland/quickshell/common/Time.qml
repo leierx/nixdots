@@ -14,7 +14,7 @@ Singleton {
     return minute;
   }
 
-  // By the second, as Qt's timers stand still through a suspend; not a SystemClock, which spins at 1 ms through the hour a clock change repeats.
+  // By the second, as Qt's timers stand still through a suspend; not a SystemClock, which spins at 1 ms through the hour a clock change repeats (quickshell#1383).
   Timer {
     interval: 1000
     repeat: true
