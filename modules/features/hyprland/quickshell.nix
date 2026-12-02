@@ -20,7 +20,8 @@ let
   # until upstream has them (TODO.md): an image-data hint whose sizes outrun its bytes was read past its end, crashing
   # the shell; a crash's relaunch and its reporter raced on one file offset, so the relaunch sometimes found no config;
   # NetworkManager starting again registered each device twice, and BlueZ gone left its adapter and devices behind;
-  # a FileView save whose atomic commit failed (a full disk) reported success
+  # a FileView save whose atomic commit failed (a full disk) reported success; a ColorQuantizer given a new image or
+  # destroyed mid-run held the GUI thread until every pooled job had finished
   patched =
     quickshell:
     quickshell.overrideAttrs (old: {
@@ -29,6 +30,7 @@ let
         ./patches/quickshell-crash-relaunch.patch
         ./patches/quickshell-service-restart.patch
         ./patches/quickshell-fileview-commit.patch
+        ./patches/quickshell-colorquant-cancel.patch
       ];
     });
 in

@@ -1,0 +1,68 @@
+diff --git a/src/core/colorquantizer.cpp b/src/core/colorquantizer.cpp
+index 7fe593f..adbd3a0 100644
+--- a/src/core/colorquantizer.cpp
++++ b/src/core/colorquantizer.cpp
+@@ -39,8 +39,8 @@ ColorQuantizerOperation::ColorQuantizerOperation(
+ 	this->setAutoDelete(false);
+ }
+ 
+-void ColorQuantizerOperation::quantizeImage(const QAtomicInteger<bool>& shouldCancel) {
+-	if (shouldCancel.loadAcquire() || this->source.isEmpty()) return;
++void ColorQuantizerOperation::quantizeImage() {
++	if (this->shouldCancel.loadAcquire() || this->source.isEmpty()) return;
+ 
+ 	this->colors.clear();
+ 
+@@ -85,12 +85,8 @@ void ColorQuantizerOperation::quantizeImage(const QAtomicInteger<bool>& shouldCa
+ 	qCDebug(logColorQuantizer) << "Color Quantization took: " << milliseconds << "ms";
+ }
+ 
+-QList<QColor> ColorQuantizerOperation::quantization(
+-    QList<QColor>& rgbValues,
+-    qreal depth,
+-    const QAtomicInteger<bool>& shouldCancel
+-) {
+-	if (shouldCancel.loadAcquire()) return QList<QColor>();
++QList<QColor> ColorQuantizerOperation::quantization(QList<QColor>& rgbValues, qreal depth) {
++	if (this->shouldCancel.loadAcquire()) return QList<QColor>();
+ 
+ 	if (depth >= this->maxDepth || rgbValues.isEmpty()) {
+ 		if (rgbValues.isEmpty()) return QList<QColor>();
+@@ -100,7 +96,7 @@ QList<QColor> ColorQuantizerOperation::quantization(
+ 		auto totalB = 0;
+ 
+ 		for (const auto& color: rgbValues) {
+-			if (shouldCancel.loadAcquire()) return QList<QColor>();
++			if (this->shouldCancel.loadAcquire()) return QList<QColor>();
+ 
+ 			totalR += color.red();
+ 			totalG += color.green();
+@@ -269,8 +265,6 @@ void ColorQuantizer::cancelAsync() {
+ 	if (!this->liveOperation) return;
+ 
+ 	this->liveOperation->tryCancel();
+-	QThreadPool::globalInstance()->waitForDone();
+-
+ 	QObject::disconnect(this->liveOperation, nullptr, this, nullptr);
+ 	this->liveOperation = nullptr;
+ }
+diff --git a/src/core/colorquantizer.hpp b/src/core/colorquantizer.hpp
+index a90a49d..45ceb11 100644
+--- a/src/core/colorquantizer.hpp
++++ b/src/core/colorquantizer.hpp
+@@ -32,13 +32,8 @@ private slots:
+ private:
+ 	static char findBiggestColorRange(const QList<QColor>& rgbValues);
+ 
+-	void quantizeImage(const QAtomicInteger<bool>& shouldCancel = false);
+-
+-	QList<QColor> quantization(
+-	    QList<QColor>& rgbValues,
+-	    qreal depth,
+-	    const QAtomicInteger<bool>& shouldCancel = false
+-	);
++	void quantizeImage();
++	QList<QColor> quantization(QList<QColor>& rgbValues, qreal depth);
+ 
+ 	void finishRun();
+ 

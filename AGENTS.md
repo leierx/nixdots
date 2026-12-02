@@ -380,8 +380,11 @@ offset the relaunch sometimes read nothing and started with no config);
 (starting again, NetworkManager named each twice) and follows BlueZ going and
 coming (gone, its adapter stayed; started late, it was never seen);
 `quickshell-fileview-commit.patch` fails a save whose atomic commit failed (a
-full disk read as saved). The shell `qst clock` moves is the same build on the
-system malloc. `quickshell.nix`
+full disk read as saved); `quickshell-colorquant-cancel.patch` lets a
+`ColorQuantizer`'s cancel reach its run, and a new source or its destruction
+no longer holds the GUI thread until the whole thread pool is done (seconds
+per large cover). The shell `qst clock` moves is the same build on the system
+malloc. `quickshell.nix`
 runs it as `quickshell.service`: restarted when the shell changes
 (`X-Restart-Triggers`), 1 s after a crash, no start limit (hotplug bursts),
 `MemoryMax=2G` without swap (it sits near 500 MiB; past it the kernel kills
@@ -601,10 +604,10 @@ icon theme, hostname, uptime).
   takes the pointer there in its input region. Only `Exclusive` keeps it
   against clicks too.
 - Qt opens a local file on the GUI thread, or with `asynchronous` on the
-  engine's one pixmap reader thread, and `ColorQuantizer` waits for its last
-  run on the GUI thread: a client's path (a FIFO, a hung mount) never reaches
-  an `Image` or a quantizer, only a copy the shell made; a theme icon name
-  with a slash is no icon.
+  engine's one pixmap reader thread, and a `ColorQuantizer` run holds a
+  shared pool thread until it ends: a client's path (a FIFO, a hung mount)
+  never reaches an `Image` or a quantizer, only a copy the shell made; a theme
+  icon name with a slash is no icon.
 - Quickshell emits `exited` before `runningChanged`: a process started again
   from its exit handler reads running throughout, so a binding on `running`
   never sees it end.
