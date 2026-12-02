@@ -252,8 +252,7 @@ prefixes `rg` and `fd`); these are on pi's PATH only, never the user's. Writes i
 settings in place while pi can still write its own keys like
 `defaultProjectTrust`; provider, model and thinking level `mkDefault`s —
 `pi-claude-bridge`'s Claude Opus 5.5 at `high`; Copilot's Claude Opus 5.5
-through `modelThinkingLevels`), `models.json` (DeepSeek V4.1 Flash at its
-agentic evals' `top_p` 0.95, temperature 1), `APPEND_SYSTEM.md`
+through `modelThinkingLevels`), `APPEND_SYSTEM.md`
 (`appendSystem`), `claude-bridge.json` (its `pathToClaudeCodeExecutable` is the
 store's `claude-code`, since the Agent SDK's bundled CLI cannot exec on NixOS),
 the `commit-style` and `design-board` skills, a `bell` extension (BEL on finish

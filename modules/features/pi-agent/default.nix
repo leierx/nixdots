@@ -72,15 +72,6 @@
           quietStartup = "header";
           hideThinkingBlock = true;
           modelThinkingLevels."github-copilot/claude-opus-5.5" = "high";
-          tuiMode = "regular";
-          cacheWarming = "idle";
-          sessionShareDestination = "gist";
-          notices = {
-            cacheMisses = true;
-            cacheWarming = true;
-            compactionCosts = true;
-            reasoningDrops = true;
-          };
 
           npmCommand = [ (lib.getExe' pkgs.nodejs "npm") ];
 
@@ -95,18 +86,12 @@
           ];
 
           packages = [
-            "npm:@tintinweb/pi-subagents@0.26.2"
-            "npm:@juicesharp/rpiv-ask-user-question@2.15.0"
-            "npm:@juicesharp/rpiv-todo@2.15.0"
+            "npm:@tintinweb/pi-subagents@0.26.3"
+            "npm:@juicesharp/rpiv-ask-user-question@2.16.0"
+            "npm:@juicesharp/rpiv-todo@2.16.0"
             # fork for provider.waitForUsageReset until elidickinson/pi-claude-bridge#289 is released
             "git:github.com/leierx/pi-claude-bridge@6f67f622c96de0237888d87c4cd213e393375e2f"
           ];
-        };
-
-        # DeepSeek's agentic evals; its API ignores temperature in thinking mode, other hosts may not
-        models.providers.opencode-go.modelOverrides."deepseek-v4.1-flash".samplingParams = {
-          temperature = 1.0;
-          top_p = 0.95;
         };
       };
 
