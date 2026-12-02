@@ -268,7 +268,7 @@ as installed.
 
 Sharp edges: with `mutableSettings = true`, removing a declared key from
 `settings` does not delete it from the existing `settings.json`; delete it by
-hand. pi themes cannot paint the background (no global token); it is wezterm's.
+hand, and a package dropped from `packages` with `pi remove <source>`. pi themes cannot paint the background (no global token); it is wezterm's.
 The bridge spends Claude Code's login, not pi's: `claude auth login` per
 machine, then `claude-bridge/...` models (never `anthropic/...`, which is pi's
 own provider and does not use the subscription). Skill boards are plain
