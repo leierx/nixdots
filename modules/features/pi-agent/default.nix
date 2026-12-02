@@ -93,6 +93,12 @@
             "git:github.com/leierx/pi-claude-bridge@48f2f94a780df4bec9712e9ebb0bd5ddc65601f8"
           ];
         };
+
+        # wezterm takes ctrl+- for the font size; alt+z is pi's own WSL default
+        keybindings."tui.editor.undo" = [
+          "ctrl+-"
+          "alt+z"
+        ];
       };
 
       home.sessionVariables.PI_CLIPBOARD_OSC52 = "1";
