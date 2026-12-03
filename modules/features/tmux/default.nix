@@ -203,10 +203,13 @@ root: {
           bind -n M-MouseDown3Pane { ${paneMenu} }
 
           set -g status-position top
+          set -g status 2
+          set -g status-format[1] "#[fg=${c.color4}]#{R:─,#{client_width}}"
           set -g status-style "bg=default,fg=${c.color7}"
           set -g status-left-length 40
           set -g status-left "#[fg=${c.foreground},bold] #S #[fg=${c.color8},nobold]│"
-          set -g status-right "#{?client_prefix,#[fg=${c.color12}]prefix ,}#{?pane_in_mode,#[fg=${c.color3}]#{pane_mode} ,}"
+          set -g status-right-length 80
+          set -g status-right "#{?client_prefix,#[fg=${c.color12}]prefix ,}#{?pane_in_mode,#[fg=${c.color3}]#{pane_mode} ,}#[fg=${c.foreground}]${paneLabel} "
           set -g window-status-separator ""
           set -g window-status-format " #I #W#{?window_bell_flag, #[fg=${c.color3}]●#[fg=${c.color7}],}#{?pane_synchronized, #[fg=${c.color3}]⇄#[fg=${c.color7}],}#{?window_zoomed_flag, #[fg=${c.color12}]⛶#[fg=${c.color7}],} "
           set -g window-status-current-style "fg=${c.foreground},bg=${c.color0}"
@@ -214,10 +217,13 @@ root: {
           set -g window-status-bell-style default
           set -g window-status-activity-style default
 
-          set -g pane-border-status top
-          set -g pane-border-format "#[align=right]#{?pane_active,#[fg=${c.foreground}],#[fg=${c.color8}]} ${paneLabel} "
           set -g pane-border-style "fg=${c.color8}"
-          set -g pane-active-border-style "fg=#{?pane_synchronized,${c.color3},${c.color4}}"
+          set -g pane-active-border-style "fg=${c.color8}"
+          set -g window-style "dim=30"
+          # dim turns colours 0-15 into RGB through xterm's table unless the pane palette names them
+          ${lib.concatMapStringsSep "\n" (
+            i: ''set -g pane-colours[${toString i}] "${c."color${toString i}"}"''
+          ) (lib.range 0 15)}
 
           set -g popup-border-lines rounded
           set -g popup-border-style "fg=${c.color8}"

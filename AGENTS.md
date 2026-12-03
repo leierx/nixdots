@@ -212,7 +212,9 @@ Built-ins only, themed from the palette. Bare `tmux` attaches to `main` (a
 wrapper). Vim keys on `C-b` (prefix table reset, no arrows), `choose-tree` to
 jump, copy-mode selection to the clipboard via OSC 52 (plus `pbcopy` on
 macOS, as Terminal.app ignores OSC 52), `prefix e` opens
-scrollback in nvim (only with `programs.neovim`), framed pane titles, rounded
+scrollback in nvim (only with `programs.neovim`), grey pane borders without
+titles (the focused pane's at the bar's right, a blue rule under the bar),
+unfocused panes dimmed 30 % (`dim=`, over the palette as `pane-colours`), rounded
 popups, bells from background windows marked (pi rings one), `prefix o` jumps
 to one. resurrect + continuum load last via `run-shell` (HM `plugins` load
 before `extraConfig`). A post-save-layout hook saves each pi pane as
