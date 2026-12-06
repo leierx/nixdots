@@ -181,7 +181,7 @@ take `root@{ inputs, lib, ... }:` and read `root.config.<option>`.
 | `packages.nix` | nixos | `packages` | jq, fzf, fastfetch, tree; NixOS' `defaultPackages` (perl, rsync, strace) off |
 | `pi-agent/` | HM | `pi-agent` (imports `programs.pi-coding-agent`) | below |
 | `plymouth.nix` | nixos | `plymouth` | plymouth + quiet boot |
-| `podman.nix` | nixos | `podman` | docker compat, DNS on `podman0` |
+| `podman.nix` | nixos | `podman` | docker compat, DNS in its networks (the module opens 53 on `podman*`) |
 | `sound.nix` | nixos | `sound` | pipewire + rtkit |
 | `ssh.nix` | HM | `ssh` | the ssh client (no HM default block), ssh-agent (systemd on Linux, launchd on macOS), keys added on first use, `git@github.com`; `homelab` imports it |
 | `tmux/` | HM | `tmux` | below |
