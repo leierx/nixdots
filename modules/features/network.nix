@@ -17,11 +17,7 @@
         "2620:fe::9#dns.quad9.net"
       ];
 
-      firewall = {
-        allowPing = false;
-        # strict breaks WireGuard full tunnels
-        checkReversePath = "loose";
-      };
+      firewall.allowPing = false;
 
       nftables.enable = true;
 
