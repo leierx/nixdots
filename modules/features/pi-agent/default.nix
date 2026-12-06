@@ -5,7 +5,6 @@
       config,
       pkgs,
       lib,
-      modulesPath,
       ...
     }:
     let
@@ -16,34 +15,8 @@
           inherit (pkgs.stdenv.hostPlatform) system;
           config.allowUnfree = true;
         });
-      # drop when github:nix-community/home-manager/release-26.11 ships programs.pi-coding-agent
-      piCodingAgentModule =
-        args@{
-          config,
-          pkgs,
-          lib,
-          ...
-        }:
-        let
-          hmUnstableLib = import "${inputs.home-manager-unstable}/modules/lib" { inherit lib; };
-        in
-        import "${inputs.home-manager-unstable}/modules/programs/pi-coding-agent.nix" (
-          args
-          // {
-            lib = lib.extend (
-              _: super: {
-                hm = super.hm // hmUnstableLib;
-                maintainers = super.maintainers // hmUnstableLib.maintainers;
-              }
-            );
-          }
-        );
     in
     {
-      imports = lib.optional (
-        !builtins.pathExists "${modulesPath}/programs/pi-coding-agent.nix"
-      ) piCodingAgentModule;
-
       programs.pi-coding-agent = {
         enable = true;
         package = unstablePkgs.pi-coding-agent;

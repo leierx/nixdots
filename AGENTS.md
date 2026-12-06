@@ -72,8 +72,7 @@ outputs =
 Every file is a module of this one configuration, so each may read `config`,
 `lib` and `inputs` at the top level.
 
-Inputs: `nixpkgs` (26.05), `nixpkgs-unstable`, `home-manager` (26.05),
-`home-manager-unstable` (only for `programs.pi-coding-agent` until 26.11),
+Inputs: `nixpkgs` (26.11), `nixpkgs-unstable`, `home-manager` (26.11),
 `disko`, `nix-index-database`, `hyprland` (pinned tag; dev-only
 `pre-commit-hooks` pruned with `follows = ""`), `hyprsplit` (`nixpkgs` follows
 `hyprland/nixpkgs`), `moonshine` (upstream `main`; `nixpkgs` follows ours, only
@@ -241,9 +240,8 @@ committed `nvim-pack-lock.json`:
 
 ### `pi-agent/`
 
-Configures HM's `programs.pi-coding-agent` (imported from
-`inputs.home-manager-unstable` with its `modules/lib` overlay until
-`release-26.11` ships it) with `pi-coding-agent` from `pkgs.unstable`, or on
+Configures HM's `programs.pi-coding-agent` (home-manager 26.11 or later)
+with `pi-coding-agent` from `pkgs.unstable`, or on
 the mac (no overlay) `inputs.nixpkgs-unstable` imported with `allowUnfree`
 (`claude-code` is unfree). `extraPackages` suffixes `git`, `nodejs`,
 `claude-code`, `wl-clipboard` (Linux) and what agents reach for (python3 with
