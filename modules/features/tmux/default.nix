@@ -225,6 +225,11 @@ root: {
             i: ''set -g pane-colours[${toString i}] "${c."color${toString i}"}"''
           ) (lib.range 0 15)}
 
+          # tmux 3.8's own theme fills popups, unused window space and tree and display-panes borders in grey
+          set -g popup-style default
+          set -g fill-character ""
+          set -g tree-mode-border-style "fg=${c.color8}"
+          set -g display-panes-border-style "fg=${c.color8}"
           set -g popup-border-lines rounded
           set -g popup-border-style "fg=${c.color8}"
           set -g menu-style "fg=${c.foreground},bg=${c.background}"
@@ -238,6 +243,7 @@ root: {
           set -g copy-mode-current-match-style "fg=${c.foreground},bg=${c.color4}"
           set -g copy-mode-line-number-style "fg=${c.color8}"
           set -g copy-mode-current-line-number-style "fg=${c.color7}"
+          set -g copy-mode-mark-style "fg=${c.color0},bg=${c.color1}"
           set -g display-panes-colour "${c.color8}"
           set -g display-panes-active-colour "${c.color4}"
           set -g clock-mode-colour "${c.color4}"
