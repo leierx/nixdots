@@ -103,8 +103,15 @@ in
         hash = "sha256-Kv6GujllD3shrrkndod6WDrby8CaytKQoaQgJ/q9ul8=";
       };
 
+      shellSrc = lib.fileset.toSource {
+        root = ./quickshell;
+        fileset = lib.fileset.difference ./quickshell (
+          lib.fileset.fileFilter (file: file.hasExt "md") ./quickshell
+        );
+      };
+
       shell = pkgs.runCommand "quickshell-shell" { } ''
-        cp -r ${./quickshell} $out
+        cp -r ${shellSrc} $out
         chmod -R u+w $out
         mkdir $out/nix
         cp ${colors} $out/nix/Colors.qml
