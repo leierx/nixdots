@@ -142,7 +142,7 @@ Scope {
       id: row
 
       anchors.centerIn: parent
-      spacing: 12
+      spacing: Theme.padding
 
       Glyph {
         anchors.verticalCenter: parent.verticalCenter

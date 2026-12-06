@@ -131,8 +131,9 @@ Singleton {
   readonly property int levelTime: 100
   readonly property int settle: 400
 
-  // The exceptions' own (STYLE.md): the power menu's backdrop and clock, and the black the screens fade to before the lock.
+  // The exceptions' own (STYLE.md): the power menu's backdrop, tiles and clock, and the black the screens fade to before the lock.
   readonly property color backdrop: Qt.rgba(0, 0, 0, 0.88)
+  readonly property int powerTileRadius: 28
   readonly property font display: Qt.font({ family: "Adwaita Sans", pointSize: 64, weight: Font.Bold })
   readonly property color idle: Colors.dark_5
   // The weather card's skies, top to bottom: the user's colour, dark enough for white text.

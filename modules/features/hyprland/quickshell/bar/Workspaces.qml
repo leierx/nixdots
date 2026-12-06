@@ -59,12 +59,7 @@ Item {
   implicitHeight: row.implicitHeight
 
   WheelSteps {
-    id: notches
-  }
-
-  WheelHandler {
-    acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad
-    onWheel: event => root.scroll(notches.steps(event))
+    onStepped: steps => root.scroll(steps)
   }
 
   // Yours a bare number in a square a little rounded, filled while shown or under the pointer; another monitor's outlined and named after it (DP2-1).

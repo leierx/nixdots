@@ -210,15 +210,7 @@ BarButton {
   }
 
   WheelSteps {
-    id: notches
-  }
-
-  WheelHandler {
-    acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad
-    onWheel: event => {
-      const steps = notches.steps(event);
-      if (steps !== 0) Volume.step(steps);
-    }
+    onStepped: steps => Volume.step(steps)
   }
 
   // Unloaded once it has faded out.

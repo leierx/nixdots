@@ -19,7 +19,6 @@ Scope {
   readonly property var ownShapes: ({
     BatteryGlyph: "a cell drawn to its own scale",
     LayoutDiagram: "outputs drawn to scale",
-    PowerMenu: "the power tiles' large squircles",
     TrayMenu: "libadwaita's check box"
   })
 
@@ -254,7 +253,7 @@ Scope {
           const radius = item.radius;
           const half = Math.min(item.width, item.height) / 2;
           const inherited = item.parent && isRect(item.parent) && item.parent.radius === radius;
-          const roles = [0, Theme.keycapRadius, Theme.workspaceRadius, Theme.baseRadius, Theme.menuItemRadius, Theme.cardRadius, Theme.tileRadius, Theme.messageRadius, Theme.popoverRadius, Theme.toggleMenuRadius, Theme.dateMenuRadius, Theme.quickSettingsRadius];
+          const roles = [0, Theme.keycapRadius, Theme.workspaceRadius, Theme.baseRadius, Theme.menuItemRadius, Theme.cardRadius, Theme.tileRadius, Theme.messageRadius, Theme.popoverRadius, Theme.toggleMenuRadius, Theme.powerTileRadius, Theme.dateMenuRadius, Theme.quickSettingsRadius];
           if (!own && !inherited && !roles.includes(radius) && Math.abs(radius - half) > 0.6) problems.push(`${label(entry, item)} has a radius of ${radius}: neither Theme's nor half its size`);
           const behavior = ProbeWindows.colorBehaviors.get(item);
           const shownColor = behavior?.animation?.running ? behavior.targetValue : item.color;

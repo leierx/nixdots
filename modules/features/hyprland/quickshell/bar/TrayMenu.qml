@@ -31,7 +31,7 @@ PanelWindow {
   property bool keyed: false
   // The next card to open takes its first row once its entries come.
   property bool pickFirst: false
-  readonly property int padding: 6
+  readonly property int padding: Theme.basePadding
   // A row's height around the cards still counts as on the menu, so overshooting a row keeps it; past that it goes at once.
   readonly property int slack: Theme.menuRowHeight
   // The bar stays the bar's, so the tray icon still holds and closes the menu.

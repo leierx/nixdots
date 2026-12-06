@@ -4,7 +4,8 @@ GNOME 51 on the darker palette. Desktop surfaces (bar, popovers, quick
 settings, banners, OSD, date menu) follow **gnome-shell 51**; app-like content
 in a panel (rows, switches, entries) follows **libadwaita 1.10**. Values are
 `Theme`'s; nothing else names a colour, font, radius, size or duration.
-hyprlock, hyprtoolkit and the idle fade follow their own configs.
+hyprlock, hyprtoolkit and the idle fade follow their own configs. QML
+conventions, wiring, gotchas and `qs-test` live in [`HACKING.md`](./HACKING.md).
 
 Every rule is tagged: `gs` (gnome-shell), `adw` (libadwaita), or **ours**
 with why. **ours** is the user's call; never trade it back for GNOME's value.
@@ -132,6 +133,7 @@ Adwaita Sans 11 pt; only these classes (gs `%title_1` … `%caption`, adw
 | `messageRadius` | 16 | gs `.message` | Notification cards and banners |
 | `popoverRadius` | 20 | gs `.popup-menu-content` | Popover menus, the tray's |
 | `toggleMenuRadius` | 24 | gs `.quick-toggle-menu` | A toggle's menu |
+| `powerTileRadius` | 28 | **ours**: large squircle tiles | The power menu's tiles |
 | `dateMenuRadius` | 30 | gs `.datemenu-popover` | The center |
 | `quickSettingsRadius` | 36 | gs `.quick-settings` | The control centre |
 | `height / 2` | pill | gs `$forced_circular_radius` | Toggles, icon buttons, search entry, bar items, OSD, tooltips |
@@ -194,8 +196,7 @@ to the census.
   the level does, holds still for a drag; Escape puts it back. A change from
   elsewhere (a key, another app) eases over `levelTime`, a drag follows the pointer.
 - `TextField`: gs `%entry` (8 px) for a password or name; `search` a pill led
-  by the search symbol. The launcher draws its own in that shape, led by the
-  mode's symbol.
+  by a `glyph` (default `Symbols.search`) or `image`.
 - `ListRow`: gs `.popup-menu-item`. 36 px, radius 12, 16 px symbol column. The
   keyboard's row is `selectedBg`, never a ring, and snaps; hover and a press
   ease over it (the launcher's and tray menu's rows alike).

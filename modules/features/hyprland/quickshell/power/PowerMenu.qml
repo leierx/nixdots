@@ -169,7 +169,7 @@ Popover {
               action: tile.modelData
               implicitWidth: 148
               implicitHeight: 148
-              radius: 28
+              radius: Theme.powerTileRadius
 
               ColumnLayout {
                 anchors.centerIn: parent

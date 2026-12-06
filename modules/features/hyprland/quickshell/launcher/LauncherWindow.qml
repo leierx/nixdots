@@ -41,62 +41,6 @@ Overlay {
     maximumLineCount: 1
   }
 
-  component SearchField: TextInput {
-    id: field
-
-    required property ResultList list
-    readonly property LauncherMode mode: field.list.mode
-
-    focus: true
-    color: Theme.fg
-    selectionColor: Theme.accentBg
-    selectedTextColor: Theme.accentFg
-    font: Theme.body
-    // The default cursor blinks; this one stays lit.
-    cursorDelegate: Rectangle {
-      width: 1
-      color: field.color
-      visible: field.cursorVisible
-    }
-
-    // Another mode's shortcut while open starts it afresh.
-    onModeChanged: field.clear()
-    onAccepted: {
-      field.list.settle();
-      field.list.activate(field.list.currentIndex);
-    }
-    // Before the field's own keys, where Shift+Delete would cut.
-    Keys.onPressed: event => {
-      const list = field.list;
-      const control = event.modifiers & Qt.ControlModifier;
-      const shift = event.modifiers & Qt.ShiftModifier;
-      const back = event.key === Qt.Key_Up || control && event.key === Qt.Key_P || event.key === Qt.Key_Backtab || shift && event.key === Qt.Key_Tab;
-      const forward = event.key === Qt.Key_Down || control && event.key === Qt.Key_N || event.key === Qt.Key_Tab;
-      const half = Math.max(1, Math.floor(list.page / 2));
-      const paging = event.key === Qt.Key_PageUp || event.key === Qt.Key_PageDown || control && (event.key === Qt.Key_U || event.key === Qt.Key_D);
-      if (!back && !forward && !paging && !(shift && event.key === Qt.Key_Delete)) return;
-      list.settle();
-      if (back) list.step(-1);
-      else if (forward) list.step(1);
-      else if (event.key === Qt.Key_PageUp) list.select(list.currentIndex - list.page);
-      else if (event.key === Qt.Key_PageDown) list.select(list.currentIndex + list.page);
-      else if (control && event.key === Qt.Key_U) list.select(list.currentIndex - half);
-      else if (control && event.key === Qt.Key_D) list.select(list.currentIndex + half);
-      else if (event.key === Qt.Key_Delete && shift) list.removeAt(list.currentIndex);
-      else return;
-      event.accepted = true;
-    }
-
-    Text {
-      anchors.verticalCenter: parent.verticalCenter
-      x: field.leftPadding
-      text: field.mode.placeholder
-      color: Theme.placeholder
-      font: field.font
-      visible: field.text === ""
-    }
-  }
-
   component ResultList: ListView {
     id: list
 
@@ -209,16 +153,9 @@ Overlay {
       text: list.query.trim() !== "" ? "No Results" : list.mode.nothing
     }
 
-    WheelSteps {
-      id: notches
-    }
-
     // A row per notch, like rofi.
-    WheelHandler {
-      target: null
-      // The default is mice only.
-      acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad
-      onWheel: event => list.select(list.currentIndex - notches.steps(event))
+    WheelSteps {
+      onStepped: steps => list.select(list.currentIndex - steps)
     }
   }
 
@@ -387,9 +324,10 @@ Overlay {
     // Full height from the start, so it holds still while typing.
     height: root.fieldHeight + rule.height + root.resultsHeight
 
-    // Shell's search entry: a pill led by the mode's symbol, ringed while it has the keyboard.
-    Rectangle {
+    TextField {
       id: field
+
+      readonly property LauncherMode mode: root.mode
 
       anchors {
         top: parent.top
@@ -397,37 +335,35 @@ Overlay {
         right: parent.right
         margins: Theme.padding
       }
-      height: root.fieldHeight - 2 * Theme.padding
-      radius: height / 2
-      color: Theme.buttonBg
-      border.width: search.activeFocus ? 2 : 0
-      border.color: Theme.focusRing
-
-      RowLayout {
-        anchors.fill: parent
-        anchors.leftMargin: 10
-        anchors.rightMargin: Theme.padding
-        spacing: Theme.basePadding
-
-        Glyph {
-          visible: root.mode.image === ""
-          path: root.mode.glyph
-          size: 16
-          color: Theme.fgDim
-        }
-
-        Image {
-          visible: root.mode.image !== ""
-          source: root.mode.image
-          sourceSize: Qt.size(16, 16)
-        }
-
-        SearchField {
-          id: search
-
-          Layout.fillWidth: true
-          list: matches
-        }
+      search: true
+      glyph: mode.glyph
+      image: mode.image
+      inputFocus: true
+      placeholder: mode.placeholder
+      // Another mode's shortcut while open starts it afresh.
+      onModeChanged: text = ""
+      onAccepted: {
+        matches.settle();
+        matches.activate(matches.currentIndex);
+      }
+      Keys.onPressed: event => {
+        const control = event.modifiers & Qt.ControlModifier;
+        const shift = event.modifiers & Qt.ShiftModifier;
+        const back = event.key === Qt.Key_Up || control && event.key === Qt.Key_P || event.key === Qt.Key_Backtab || shift && event.key === Qt.Key_Tab;
+        const forward = event.key === Qt.Key_Down || control && event.key === Qt.Key_N || event.key === Qt.Key_Tab;
+        const half = Math.max(1, Math.floor(matches.page / 2));
+        const paging = event.key === Qt.Key_PageUp || event.key === Qt.Key_PageDown || control && (event.key === Qt.Key_U || event.key === Qt.Key_D);
+        if (!back && !forward && !paging && !(shift && event.key === Qt.Key_Delete)) return;
+        matches.settle();
+        if (back) matches.step(-1);
+        else if (forward) matches.step(1);
+        else if (event.key === Qt.Key_PageUp) matches.select(matches.currentIndex - matches.page);
+        else if (event.key === Qt.Key_PageDown) matches.select(matches.currentIndex + matches.page);
+        else if (control && event.key === Qt.Key_U) matches.select(matches.currentIndex - half);
+        else if (control && event.key === Qt.Key_D) matches.select(matches.currentIndex + half);
+        else if (event.key === Qt.Key_Delete && shift) matches.removeAt(matches.currentIndex);
+        else return;
+        event.accepted = true;
       }
     }
 
@@ -467,7 +403,7 @@ Overlay {
         // Without a line across, the field's own padding already parts it from the rows.
         Layout.topMargin: root.previewing ? 8 : 0
         mode: root.mode
-        typed: search.text
+        typed: field.text
 
         delegate: ResultRow {
           list: matches

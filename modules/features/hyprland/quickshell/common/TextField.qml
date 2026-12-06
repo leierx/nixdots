@@ -1,3 +1,5 @@
+pragma ComponentBehavior: Bound
+
 import QtQuick
 import qs.nix
 
@@ -9,10 +11,14 @@ Rectangle {
   property bool password: false
   property bool revealed: false
   property bool search: false
+  property string glyph: search ? Symbols.search : ""
+  property string image: ""
   // The mouse's, unless something (the gallery) holds a look.
   property bool hovered: hover.hovered
   // The keyboard's, unless the gallery holds the look.
   property bool focused: field.activeFocus
+  property alias inputFocus: field.focus
+  readonly property bool leading: glyph !== "" || image !== ""
   readonly property alias input: field
 
   signal accepted()
@@ -39,17 +45,25 @@ Rectangle {
 
     x: 10
     anchors.verticalCenter: parent.verticalCenter
-    visible: root.search
-    path: Symbols.search
+    visible: root.glyph !== "" && root.image === ""
+    path: root.glyph
     size: 16
     color: Theme.fgDim
+  }
+
+  Image {
+    x: 10
+    anchors.verticalCenter: parent.verticalCenter
+    visible: root.image !== ""
+    source: root.image
+    sourceSize: Qt.size(16, 16)
   }
 
   TextInput {
     id: field
 
     anchors.left: parent.left
-    anchors.leftMargin: root.search ? lead.x + lead.width + Theme.basePadding : 9
+    anchors.leftMargin: root.leading ? lead.x + lead.width + Theme.basePadding : 9
     anchors.right: parent.right
     anchors.rightMargin: root.password ? 36 : 9
     anchors.verticalCenter: parent.verticalCenter
@@ -60,6 +74,14 @@ Rectangle {
     font: Theme.body
     clip: true
     activeFocusOnTab: root.enabled
+    // Before the field's own keys, where Shift+Delete would cut.
+    Keys.forwardTo: [root]
+    // The default cursor blinks; this one stays lit.
+    cursorDelegate: Rectangle {
+      width: 1
+      color: field.color
+      visible: field.cursorVisible
+    }
     onAccepted: root.accepted()
   }
 

@@ -128,14 +128,10 @@ Item {
     onPositionChanged: mouse => {
       if (pressed && !slider.cancelled) slider.moved(Math.max(0, Math.min(1, (mouse.x - 8) / slider.inner)) * slider.span);
     }
-    onWheel: event => {
-      const steps = notches.steps(event);
-      if (steps !== 0) slider.stepped(steps);
-    }
   }
 
   WheelSteps {
-    id: notches
+    onStepped: steps => slider.stepped(steps)
   }
 
   FocusRing {

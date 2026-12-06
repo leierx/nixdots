@@ -108,6 +108,8 @@ Rectangle {
 
     WheelSteps {
       id: notches
+
+      enabled: false
     }
   }
 
@@ -254,49 +256,16 @@ Rectangle {
           onClicked: Media.player?.previous()
         }
 
-        Rectangle {
+        IconButton {
+          objectName: "media:play"
           anchors.verticalCenter: parent.verticalCenter
-          width: 40
-          height: 40
-          radius: height / 2
-          color: playArea.pressed ? Media.tint?.accentPressed || Theme.switchKnob : playArea.containsMouse ? Media.tint?.accentHover || Theme.sliderKnob : Media.tint?.accent || Theme.fg
-          opacity: playArea.enabled ? 1 : 0.5
-
-          Behavior on color {
-            ColorAnimation {
-              duration: Theme.quickTime
-              easing.type: Easing.OutQuad
-            }
-          }
-          activeFocusOnTab: playArea.enabled || activeFocus
-          Keys.onReturnPressed: Media.player?.togglePlaying()
-          Keys.onSpacePressed: Media.player?.togglePlaying()
-          Glyph {
-            anchors.centerIn: parent
-            path: card.playing ? Symbols.pause : Symbols.play
-            size: 16
-            color: Theme.panelBg
-          }
-
-          MouseArea {
-            id: playArea
-
-            objectName: "media:play"
-            anchors.fill: parent
-            hoverEnabled: true
-            enabled: Media.player?.canTogglePlaying ?? false
-            cursorShape: enabled ? Qt.PointingHandCursor : Qt.ArrowCursor
-            onClicked: Media.player?.togglePlaying()
-          }
-
-          TooltipArea {
-            text: card.playing ? "Pause" : "Play"
-          }
-
-          FocusRing {
-            corner: height / 2
-            on: parent.activeFocus
-          }
+          implicitHeight: 40
+          enabled: Media.player?.canTogglePlaying ?? false
+          glyph: card.playing ? Symbols.pause : Symbols.play
+          foreground: Theme.panelBg
+          color: pressed ? Media.tint?.accentPressed || Theme.switchKnob : hovered ? Media.tint?.accentHover || Theme.sliderKnob : Media.tint?.accent || Theme.fg
+          tooltip: card.playing ? "Pause" : "Play"
+          onClicked: Media.player?.togglePlaying()
         }
 
         IconButton {

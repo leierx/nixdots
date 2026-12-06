@@ -1,9 +1,18 @@
 import QtQuick
 
-QtObject {
+WheelHandler {
   id: root
 
   property real pending: 0
+
+  signal stepped(int steps)
+
+  target: null
+  acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad
+  onWheel: event => {
+    const count = root.steps(event);
+    if (count !== 0) root.stepped(count);
+  }
 
   function steps(event: var): int {
     const delta = event.angleDelta.y || event.pixelDelta.y;

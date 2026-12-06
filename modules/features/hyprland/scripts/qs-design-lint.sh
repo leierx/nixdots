@@ -2,8 +2,7 @@ dir=${1:?usage: qs-design-lint SHELL_DIR}
 cd "$dir"
 
 # What the design standard (quickshell/STYLE.md) leaves to a file on purpose: a file or component, a rule, and why.
-allow='power/PowerMenu.qml	radius	the power tiles are large squircles, no role of Theme'"'"'s
-launcher/LayoutDiagram.qml	font	outputs and their labels are drawn to scale
+allow='launcher/LayoutDiagram.qml	font	outputs and their labels are drawn to scale
 controls/Net.qml	deadline:portalNote	waits on the portal card until the portal is gone
 Preview	component	every launcher mode draws its own preview'
 

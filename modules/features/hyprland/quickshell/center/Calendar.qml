@@ -187,15 +187,6 @@ ColumnLayout {
   }
 
   WheelSteps {
-    id: notches
-  }
-
-  WheelHandler {
-    target: null
-    acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad
-    onWheel: event => {
-      const months = notches.steps(event);
-      if (months !== 0) root.shift(-months);
-    }
+    onStepped: months => root.shift(-months)
   }
 }

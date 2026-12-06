@@ -44,6 +44,8 @@ Scope {
     }
   }
 
+  Component.onCompleted: loader.active = Panels.active === "power"
+
   // Unloaded once it has faded out.
   LazyLoader {
     id: loader

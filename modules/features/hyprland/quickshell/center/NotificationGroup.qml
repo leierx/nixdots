@@ -69,8 +69,12 @@ Item {
 
   implicitHeight: card.height
   activeFocusOnTab: true
-  Keys.onReturnPressed: swipe.tapped()
-  Keys.onSpacePressed: swipe.tapped()
+  Keys.onReturnPressed: event => {
+    if (!event.isAutoRepeat) swipe.tapped();
+  }
+  Keys.onSpacePressed: event => {
+    if (!event.isAutoRepeat) swipe.tapped();
+  }
   Keys.onDeletePressed: root.slideAway(false)
 
   function findFirst(): void {

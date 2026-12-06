@@ -18,8 +18,12 @@ Rectangle {
   height: Theme.toggleHeight
   radius: height / 2
   activeFocusOnTab: acts || activeFocus
-  Keys.onSpacePressed: Controls.flip(pill.toggle)
-  Keys.onReturnPressed: pill.toggle.menu ? Controls.show(pill.toggle.key) : Controls.flip(pill.toggle)
+  Keys.onSpacePressed: event => {
+    if (!event.isAutoRepeat) Controls.flip(pill.toggle);
+  }
+  Keys.onReturnPressed: event => {
+    if (!event.isAutoRepeat) pill.toggle.menu ? Controls.show(pill.toggle.key) : Controls.flip(pill.toggle);
+  }
   opacity: toggle.unavailable ? 0.5 : 1
 
   Behavior on opacity {

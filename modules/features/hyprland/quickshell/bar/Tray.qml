@@ -100,18 +100,10 @@ Item {
     }
   }
 
-  WheelSteps {
-    id: notches
-  }
-
   // The wheel scrolls the strip sideways, a cell a notch.
-  WheelHandler {
+  WheelSteps {
     enabled: root.expanded
-    acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad
-    onWheel: event => {
-      const steps = notches.steps(event);
-      if (steps !== 0) cells.contentX = Math.max(0, Math.min(cells.contentWidth - cells.width, cells.contentX - steps * (root.cell + row.spacing)));
-    }
+    onStepped: steps => cells.contentX = Math.max(0, Math.min(cells.contentWidth - cells.width, cells.contentX - steps * (root.cell + row.spacing)))
   }
 
   // The icons and the count, clipped to a pill so the fades follow its round ends; no fill, as one on the black bar barely showed.

@@ -77,8 +77,12 @@ Item {
 
   implicitHeight: box.height
   activeFocusOnTab: boxed || activeFocus
-  Keys.onReturnPressed: swipe.tapped()
-  Keys.onSpacePressed: swipe.tapped()
+  Keys.onReturnPressed: event => {
+    if (!event.isAutoRepeat) swipe.tapped();
+  }
+  Keys.onSpacePressed: event => {
+    if (!event.isAutoRepeat) swipe.tapped();
+  }
   Keys.onDeletePressed: swipe.slideAway(false, root.entry.dismissal())
 
   Timer {
