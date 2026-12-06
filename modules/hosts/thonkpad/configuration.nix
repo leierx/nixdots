@@ -4,7 +4,7 @@
     {
       environment.systemPackages = [ pkgs.treefmt ];
 
-      # Brave finds Chromecasts over mDNS and SSDP, whose replies come back unicast to the asking port,
+      # Chromecasts are found over mDNS and SSDP, whose replies come back unicast to the asking port,
       # which conntrack never saw leave; only ports that just asked are let in, not every ephemeral one
       networking.firewall = {
         allowedUDPPorts = [ 5353 ];

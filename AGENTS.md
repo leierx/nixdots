@@ -37,7 +37,6 @@ flake-parts; the substrate is hand-rolled in `flake.nix`, `import-tree.nix` and
 - **No AI credit.** No `Co-Authored-By`, no "Generated with", in commits, PRs or
   files, whatever a tool's default says.
 - **No comment is the best comment.** If needed: one line, why, never what.
-- No flake-parts dependency, no `specialArgs` plumbing.
 - **Never hardcode the username.** Read `config.identity.username`.
 
 ## Repo map
@@ -57,96 +56,22 @@ modules/hosts/            desktop/, thonkpad/
 
 ## The substrate
 
-### `flake.nix`
-
-```nix
-outputs =
-  inputs:
-  (inputs.nixpkgs.lib.evalModules {
-    class = "flake";
-    specialArgs.inputs = inputs;
-    modules = [ (import ./import-tree.nix ./modules) ];
-  }).config.flake;
-```
-
-Every file is a module of this one configuration, so each may read `config`,
-`lib` and `inputs` at the top level.
-
-Inputs: `nixpkgs` (26.11), `nixpkgs-unstable`, `home-manager` (26.11),
-`disko`, `nix-index-database`, `hyprland` (pinned tag; dev-only
-`pre-commit-hooks` pruned with `follows = ""`), `hyprsplit` (`nixpkgs` follows
-`hyprland/nixpkgs`), `moonshine` (upstream `main`; `nixpkgs` follows ours, only
-its sources used).
-
-### `import-tree.nix`
-
-A directory becomes a module importing every `.nix` beneath it. Names starting
-with `.` or `_` are skipped: `_` is the escape hatch for non-module Nix.
-
-### Classes and tagging — `modules/flake/outputs.nix`
-
-`flake.modules.<class>.<aspect>` is the registry, typed
-`lazyAttrsOf (lazyAttrsOf deferredModule)`: files assigning the same aspect
-merge (how `features/hyprland/*.nix` build one `homeManager.hyprland`). `apply`
-wraps each module:
-
-```nix
-{ ... }: {
-  key = "flake.modules.${class}.${name}";
-  _class = class;                              # nixos | homeManager
-  _file = "flake.modules.${class}.${name}";
-  imports = [ module ];
-}
-```
-
-`_class` turns a wrong-class import into a type error, `_file` gives readable
-error locations, `key` applies an aspect imported along two paths once.
-
-The registry is exported as the flake output `modules` (Nix warns `unknown
-flake output 'modules'`; intended), so `inputs.nixdots.modules.homeManager.<aspect>`
-works elsewhere. Values an aspect reads from `root.config` are this flake's; an
-importer changes them through the aspect's options or `lib.mkForce`.
+- **`flake.nix`**: `evalModules { class = "flake"; specialArgs.inputs = inputs; modules = [ (import ./import-tree.nix ./modules) ]; }).config.flake`. Every file under `modules/` is a top-level module reading `config`, `lib`, `inputs`. Inputs: `nixpkgs` (26.11), `nixpkgs-unstable`, `home-manager` (26.11), `disko`, `nix-index-database`, `hyprland` (pinned tag; dev-only `pre-commit-hooks` pruned with `follows = ""`), `hyprsplit` (`nixpkgs` follows `hyprland/nixpkgs`), `moonshine` (upstream `main`; `nixpkgs` follows ours, only its sources used).
+- **`import-tree.nix`**: recursively imports every `.nix` under a directory; names starting with `.` or `_` are skipped (`_` holds non-module Nix).
+- **`modules/flake/outputs.nix`**: `flake.modules.<class>.<aspect>` (`lazyAttrsOf (lazyAttrsOf deferredModule)`) merges definitions across files (e.g. `features/hyprland/*.nix` → `homeManager.hyprland`) and tags each with `_class = class` (wrong-class import = type error), `_file`, and `key = "flake.modules.${class}.${name}"` (dedups diamond imports). Exported as flake output `modules` (Nix warns `unknown flake output 'modules'`; intended). Importers override `root.config` values via aspect options or `lib.mkForce`.
+- **`modules/flake/per-system.nix`**: evaluates `perSystem` (`deferredModule`) per entry in `systems` (`[ "x86_64-linux" "aarch64-darwin" ]`) with `{ inputs, system, root }`, `pkgs` (`allowUnfree`), and options `packages`, `checks`, `devShells`, `formatter`. Don't redeclare `systems`.
+- **`modules/flake/nixos-hosts.nix`**: `nixosHosts.<name>` → `lib.nixosSystem` importing `flake.modules.nixos."nixosConfigurations/<name>"`, with `mkDefault`s for `networking.hostId` (first 8 hex chars of `sha256(hostname)`), `networking.hostName`, `nixpkgs.hostPlatform`, and `system.stateVersion = lib.trivial.release` (`home-manager.nix` does the same for `home.stateVersion`, so a release bump bumps both with migrations).
+- **`modules/flake/offline-installer.nix`**: per host, `nixosConfigurations.offlineInstaller-<host>` — minimal install CD carrying the host's `toplevel` and disko `destroyFormatMount`, substituters/channels/ZFS off, root autologin, host keymap/locale/timezone, and `offline-installer` (disko asks `yes`, then `nixos-install --no-root-passwd --no-channel-copy`).
 
 ### Top-level options
 
 | Option | Type | Notes |
 | --- | --- | --- |
 | `identity` | `{ username, fullName, email }` | Primary user; read by `users`, `git`, `home-manager`, profiles |
-| `palettes` | `attrsOf (attrsOf str)` | `adwaita_darker`: libadwaita 1.10's dark named colours (translucent ones as CSS `#rrggbbaa`), accents and GNOME palette, GNOME Shell 51's opaque surfaces as `shell_*`, ghostty's "Adwaita Dark" terminal colours. Opaque surfaces are upstream's less `depth` (28 per channel), after [Darkwaita](https://github.com/varunbpatil/Darkwaita): `view_bg_color` `#010104`, Shell's popover `#1a1a1e`; the terminal background half as much (`#0f0f12`). Accents, text, translucent and ANSI colours unchanged. Read by quickshell, hyprland, hyprlock, hyprtoolkit, GTK, wezterm, tmux |
-| `hyprland.workspaces` | int 1–9 (a digit key each) | Workspaces per monitor; hyprsplit, binds, the bar |
+| `palettes` | `attrsOf (attrsOf str)` | `adwaita_darker`: libadwaita 1.10 dark named colours (translucent as CSS `#rrggbbaa`), accents and GNOME palette, GNOME Shell 51 opaque surfaces as `shell_*`, ghostty "Adwaita Dark" terminal colours. Opaque surfaces are upstream less `depth` (28/channel, after [Darkwaita](https://github.com/varunbpatil/Darkwaita)): `view_bg_color` `#010104`, popover `#1a1a1e`; terminal bg half as much (`#0f0f12`). Read by quickshell, hyprland, hyprlock, hyprtoolkit, GTK, wezterm, tmux |
+| `hyprland.workspaces` | int 1–9 (a digit key each) | Workspaces per monitor; hyprsplit, binds, bar |
 | `nixosHosts.<name>` | submodule `{ system }` | Drives `flake.nixosConfigurations` |
-| `systems` | `listOf str` | Default `[ ]`; `per-system.nix` sets `[ "x86_64-linux" "aarch64-darwin" ]` |
-| `perSystem` | `deferredModule` | Evaluated once per `systems` entry |
-
-Flake outputs: `modules`, `nixosConfigurations`, `formatter`, `checks`,
-`devShells`, `packages`.
-
-### `perSystem` — `modules/flake/per-system.nix`
-
-Per system, a nested `evalModules` of class `"perSystem"` with
-`{ inputs, system, root }` (`root` = top-level config), `pkgs` with
-`allowUnfree`, and options `packages`, `checks`, `devShells`, `formatter`,
-collected into system-keyed outputs. Any module may define `perSystem`;
-definitions merge. Don't redeclare `systems`.
-
-### Host builders
-
-- **`nixos-hosts.nix`**: `nixosHosts.<name>` → `lib.nixosSystem`. `mkDefault`s:
-  `networking.hostId` (first 8 chars of `sha256(hostname)`, so a rename changes
-  it), `networking.hostName`, `nixpkgs.hostPlatform`, `system.stateVersion` =
-  `lib.trivial.release` (`home-manager.nix` does the same for
-  `home.stateVersion`): a deliberate exception, so a release bump also bumps
-  both, migrations included. Imports
-  `flake.modules.nixos."nixosConfigurations/<name>"`.
-- **`offline-installer.nix`**: per host, `nixosConfigurations.offlineInstaller-<host>`:
-  an install CD carrying the host's `toplevel` and disko `destroyFormatMount`,
-  substituters, channels and ZFS off, root autologin, keymap/locale/timezone
-  from the host, and `offline-installer` (disko asks `yes` before wiping, then
-  `nixos-install --no-root-passwd --no-channel-copy`).
-
-Aspect names are load-bearing: `"nixosConfigurations/<host>"` is the host's
-NixOS aspect, `"nixosConfigurations/<host>/home"` its home-manager aspect, which
-`home-manager.nix` imports on the host whose `networking.hostName` matches.
+| `systems` / `perSystem` | `listOf str` / `deferredModule` | Per-system outputs (`packages`, `checks`, `devShells`, `formatter`) |
 
 ## Features (`modules/features/`)
 
@@ -207,28 +132,30 @@ service passes it. A desktop Steam is shut down first
 
 ### `tmux/`
 
-Built-ins only, themed from the palette. Bare `tmux` attaches to `main` (a
-wrapper). Vim keys on `C-b` (prefix table reset, no arrows), `choose-tree` to
-jump, copy-mode selection to the clipboard via OSC 52 (plus `pbcopy` on
-macOS, as Terminal.app ignores OSC 52), `prefix e` opens
-scrollback in nvim (only with `programs.neovim`), grey pane borders without
-titles (the focused pane's at the bar's right, a blue rule under the bar),
-unfocused panes dimmed 30 % (`dim=`, over the palette as `pane-colours`), rounded
-popups, tmux 3.8's theme kept off what the config does not style (popup fill,
-empty window space, tree and display-panes borders, marks), bells from
-background windows marked (pi rings one), `prefix o` jumps to one.
-resurrect + continuum load last via `run-shell` (HM `plugins` load before
-`extraConfig`). A post-save-layout hook saves each pi pane as
-`pi --session <@pi_session>`, so panes sharing a directory keep their own
-session.
+Themed from the palette. Bare `tmux` attaches to `main` (a wrapper). Vim keys
+on `C-b` (prefix table reset, no arrows), `prefix ?` command palette (`fzf`
+popup over `list-keys -T prefix`, previewing the command), `prefix /` extrakto
+(`@extrakto_clip_tool_run tmux_osc52` on Linux), `choose-tree` (`f`/`F`) to
+jump, copy-mode selection to the clipboard via OSC 52 (plus `pbcopy` on macOS,
+as Terminal.app ignores OSC 52), `prefix e` opens scrollback in nvim (only with
+`programs.neovim`), grey pane borders without titles (the focused pane's at the
+bar's right, a blue rule under the bar), unfocused panes dimmed 30 % (`dim=`,
+over the palette as `pane-colours`), rounded popups, tmux 3.8's theme kept off
+what the config does not style (popup fill, empty window space, tree and
+display-panes borders, marks), bells from background windows marked (pi rings
+one), `prefix o` jumps to one. resurrect + continuum load last via `run-shell`
+(HM `plugins` load before `extraConfig`). A post-save-layout hook saves each pi
+pane as `pi --session <@pi_session>`, so panes sharing a directory keep their
+own session.
 
 ### `neovim/`
 
 In-tree Lua config. `xdg.configFile."nvim".source` is the module dir, or
 `neovim.outOfStorePath` (a checkout) for live editing. git, LSP servers,
-formatters, `gcc`, `go` (gopls' root detection), `tree-sitter`, `fzf`,
-`wl-clipboard` (Linux) are `extraPackages` (nvim's PATH only); ripgrep and fd
-come from `programs.ripgrep` / `programs.fd`. LSP overrides in `after/lsp/`. HM's own `init.lua` is
+formatters, `gcc`, `go` (gopls' root detection), `tree-sitter`, `fzf`, and on
+Linux `qt6.qtdeclarative` (`qmlls`, `qmlformat`) and `wl-clipboard` are
+`extraPackages` (nvim's PATH only); ripgrep and fd come from `programs.ripgrep`
+/ `programs.fd`. LSP overrides in `after/lsp/`. HM's own `init.lua` is
 sideloaded (`sideloadInitLua`). Plugins: `vim.pack` (0.12+), pinned by the
 committed `nvim-pack-lock.json`:
 
@@ -242,239 +169,134 @@ committed `nvim-pack-lock.json`:
 
 ### `pi-agent/`
 
-Configures HM's `programs.pi-coding-agent` (home-manager 26.11 or later)
-with `pi-coding-agent` from `pkgs.unstable`, or on
-the mac (no overlay) `inputs.nixpkgs-unstable` imported with `allowUnfree`
-(`claude-code` is unfree). `extraPackages` suffixes `git`, `nodejs`,
-`claude-code`, `wl-clipboard` (Linux) and what agents reach for (python3 with
-pyyaml, jq, yq-go, dig, `file`, openssl, unzip, xxd) so a project shell's win
-(nixpkgs' wrapper already prefixes `rg` and `fd`); these are on pi's PATH only,
-never the user's. Sets `PI_CLIPBOARD_OSC52=1` and `PI_CODEMODE_MAX_WORKERS=4`,
-plus `~/.config/rpiv-ask-user-question/config.json` (`collapseKey = "alt+o"`,
-as `ctrl+]` is `AltGr+9` on Norwegian layout). Writes into
-`config.programs.pi-coding-agent.configDir` (`~/.pi/agent` by default):
-`settings.json` (with `mutableSettings = true`, so activation merges declared
-settings in place while pi can still write its own keys like
-`defaultProjectTrust`; provider, model and thinking level `mkDefault`s —
-`pi-claude-bridge`'s Claude Opus 5.5 at `high`, with a 700k compaction reserve
-on its 1M window), `keybindings.json` (undo on `alt+z` too, as wezterm takes
-`ctrl+-`), `AGENTS.md` (`context`, so project `.pi/APPEND_SYSTEM.md` cannot
-replace it), `claude-bridge.json` (its `pathToClaudeCodeExecutable` is the
-store's `claude-code`, since the Agent SDK's bundled CLI cannot exec on NixOS),
-`subagents.json` (`workflowToolExposure = "deferred"`, keeping ~5k tokens of
-`SubagentWorkflow` docs behind `tool_search`), the `obvious` prompt template,
-the `commit-style`, `design-board` and `nixos-release-upgrade` skills, a `bell` extension (BEL on finish
-or prompt) and `tmux-session` (session file in pane option `@pi_session`,
-installed only when `programs.tmux.enable`). pi packages are pinned in
-`settings.packages`, installed by pi with nixpkgs' `npm` into `~/.pi/agent/npm`.
-A version bump in `packages` takes `pi install <source>`;
-`pi update --extensions` leaves pinned versions as installed.
-
-Sharp edges: with `mutableSettings = true`, removing a declared key from
-`settings` does not delete it from the existing `settings.json`; delete it by
-hand, and a package dropped from `packages` with `pi remove <source>`. pi themes cannot paint the background (no global token); it is wezterm's.
-The bridge spends Claude Code's login, not pi's: `claude auth login` per
-machine, then `claude-bridge/...` models (never `anthropic/...`, which is pi's
-own provider and does not use the subscription). Skill boards are plain
-`file://` pages in `~/.local/share/design-board/`; Copy uses
-`navigator.clipboard` and, if the browser refuses it, selects the textarea
-instead (Ctrl+C). The engine's own chips use `data-scen`/`data-next`, so a
-board's `data-act` verbs (all but `noop`) reach its `onAct`.
-A board is scaffolded by `new-board.sh` (the engine copied, only `board.js` and
-`board.css` written per round) and checked by `check.mjs`: headless Chromium
-over the DevTools protocol in real time, `nix shell nixpkgs#chromium` when none
-is on PATH; a page without `BOARD` or questions fails.
+Configures HM's `programs.pi-coding-agent` (home-manager 26.11+) with
+`pi-coding-agent` from `pkgs.unstable` (or `inputs.nixpkgs-unstable` with
+`allowUnfree` on macOS). `extraPackages` suffixes `git`, `nodejs`,
+`claude-code`, `wl-clipboard` (Linux) and agent tools (python3 with pyyaml, jq,
+yq-go, dig, `file`, openssl, unzip, xxd) on pi's PATH only (nixpkgs' wrapper
+already prefixes `rg` and `fd`). Sets `PI_CLIPBOARD_OSC52=1`,
+`PI_CODEMODE_MAX_WORKERS=4`, and `~/.config/rpiv-ask-user-question/config.json`
+(`collapseKey = "alt+o"`, since `ctrl+]` is `AltGr+9` on `no`). Writes into
+`config.programs.pi-coding-agent.configDir` (`~/.pi/agent`): `settings.json`
+(`mutableSettings = true`; `mkDefault`s for `pi-claude-bridge`'s Claude Opus 5.5
+at `high`, 700k compaction reserve on 1M context), `keybindings.json` (undo on
+`alt+z` too, as wezterm takes `ctrl+-`), `AGENTS.md` (`context`),
+`claude-bridge.json` (store `claude-code` path, `waitForUsageReset = true`),
+`subagents.json` (`workflowToolExposure = "deferred"`), the `obvious` prompt,
+the `commit-style`, `design-board` and `nixos-release-upgrade` skills, `bell.ts`
+and `tmux-session.ts` (when `programs.tmux.enable`). pi packages are pinned in
+`settings.packages` (`pi install <source>` on version bump; with
+`mutableSettings = true`, dropped keys/packages must be removed by hand or `pi
+remove`). Authenticate per machine via `claude auth login` (`claude-bridge/...`
+models, never `anthropic/...`).
 
 ### `hyprland/`
 
 Files: `default.nix` (nixos + HM base), `bindings.nix`, `rules.nix`,
 `hypridle.nix`, `hyprlock.nix`, `hyprmoncfg.nix`, `hyprtoolkit.nix`,
-`plugins.nix`, `quickshell.nix`, `swappy.nix`, `assets/`, `scripts/`, `tests/`,
-`quickshell/`. The HM half reads `osConfig` (compositor package, xkb,
-fprintd, NetworkManager), so it needs the NixOS half.
+`plugins.nix`, `quickshell.nix`, `swappy.nix`, `assets/`, `patches/`,
+`scripts/`, `tests/`, `quickshell/`. The HM half reads `osConfig` (compositor
+package, xkb, fprintd, NetworkManager), so it needs the NixOS half.
 
 - **Lua settings API** of the pinned Hyprland: binds and events via
   `lib.generators.mkLuaInline` and `_args`. `bindings.nix`' `mkBind` gives every
   bind a `desc` (shown by `hyprctl binds`, so SUPER+?) and generates workspace,
-  direction and XF86 binds. Binds reference configured packages
-  (`config.programs.wezterm.package`), not `pkgs.*`.
+  direction and XF86 binds. `SUPER+Return` (and `nixpkgs-run`'s store-path
+  wezterm) is added when `programs.wezterm.enable`.
 - **hyprsplit** (`plugins.nix`): declares `hyprland.workspaces`, loads the Lua
   library as `hs` (`hs.dsp.focus`, `hs.dsp.window.move`). Monitor *k*'s
   workspaces are `k*n+1 … (k+1)*n`, shown as `1 … n`; *k* is the monitor id,
   which Hyprland reuses per connector name.
-- **Session daemons** are HM user services on `graphical-session.target`
-  (HM's default `wayland.systemd.target`; its `hyprland-session.target` off):
-  quickshell, cliphist (wiped at start), hyprmoncfgd, hypridle,
-  hyprpolkitagent, hyprpaper (a config reload restarts it), hyprsunset
-  (`--identity`, untinted; the control centre's night light). No nm-applet.
-- **UWSM** runs Hyprland as `wayland-wm@Hyprland.service`, which
-  `graphical-session.target` is bound to: Hyprland exiting or crashing stops
-  every session service, and the login ends. ly's one session (the NixOS half
-  `mkForce`s `sessionPackages`) is `uwsm start -e -D Hyprland -- Hyprland`:
-  the package's entries run start-hyprland, which restarts a crashed Hyprland
-  in safe mode under the same services (so its missing-watchdog warning is
-  off). Hyprland under systemd exports nothing itself, so a `hyprland.start`
-  handler runs `uwsm finalize`. XDG autostart's generator is masked, or UWSM
-  would start nm-applet and PikaBackup's monitor. A change here shows at the
-  next login. Hyprland gets realtime scheduling from rtkit, which
-  `programs.hyprland` enables.
-- **Monitors**: [hyprmoncfg](https://github.com/crmne/hyprmoncfg) (built
-  against the pinned Hyprland). Profiles are declared only
-  (`hyprmoncfg.profiles`, outputs by EDID, each its own VRR mode, workspace planning off) into one
-  read-only store dir, so the TUI cannot save. Patched to ignore workspace
-  rules a profile does not manage, and each output carries Hyprland's SDR
-  luminance defaults, or no profile ever reads as applied and hyprmoncfgd
-  reloads Hyprland on every monitor state change (a fullscreen toggle).
-  SUPER+P applies one through the launcher's `monitors` mode. A catch-all `monitor` rule (preferred, auto, 1)
-  covers the rest. `hyprland.lua` is read-only, so the module appends
-  hyprmoncfg's `dofile` with `lib.mkAfter`; it must stay the last line.
-- **hyprtoolkit** (`hyprtoolkit.nix`, for hyprpolkitagent ≥ 0.2 and
-  hyprland-guiutils): libadwaita dark on the darker palette, fg at 10/15 %
-  made opaque, Adwaita Sans, Papirus-Dark, radii 9/12, accent `blue_5`
-  (hyprtoolkit writes dark text on an accent lighter than OkLab 0.5).
+- **Session daemons** on `graphical-session.target` (`hyprland-session.target`
+  off): quickshell, cliphist (wiped at start), hyprmoncfgd, hypridle,
+  hyprpolkitagent, hyprpaper (restarted on config reload), hyprsunset
+  (`--identity`, untinted). No nm-applet.
+- **UWSM** runs Hyprland as `wayland-wm@Hyprland.service`, bound to
+  `graphical-session.target`: Hyprland exiting or crashing stops every session
+  service. ly's session (`mkForce`d `sessionPackages`) runs `uwsm start -e -D
+  Hyprland -- Hyprland` (bypassing `start-hyprland`, so `disable_watchdog_warning
+  = true`), and `hyprland.start` runs `uwsm finalize`.
+  `systemd-xdg-autostart-generator` is masked.
+- **Monitors**: [hyprmoncfg](https://github.com/crmne/hyprmoncfg) (built against
+  pinned Hyprland, patched in `patches/hyprmoncfg-unmanaged-workspaces.patch` to
+  ignore workspace rules when `workspaces.enabled = false`). Declared profiles
+  (`hyprmoncfg.profiles`, by EDID with SDR luminance defaults `0.2`/`80`) live
+  in a read-only store dir; SUPER+P applies one via the launcher's `monitors`
+  mode; a catch-all `monitor` rule covers unprofiled outputs. `dofile` of
+  `hyprmoncfg-monitors.lua` is appended with `lib.mkAfter` and must stay last.
+- **hyprtoolkit** (`hyprtoolkit.nix`): libadwaita dark on the darker palette, fg
+  at 10/15 % made opaque, Adwaita Sans, Papirus-Dark, radii 9/12, accent
+  `blue_5` (hyprtoolkit writes dark text on accents lighter than OkLab 0.5).
 - **hyprlock**: talks to fprintd itself (`auth:fingerprint` when
-  `services.fprintd`), so the NixOS half turns PAM `fprintAuth` off for it.
-  Background: each screen's screenshot blurred (3×8) at brightness 0.6,
-  `contrast = 1`; `dark_5` without screencopy. Clock Adwaita Sans Bold 64 pt,
-  date 24 pt, field at −100, fingerprint prompt at −170. `fadeIn` 600 ms
-  crossfades from the screenshot; `fadeOut` off (it fades back to the
-  screenshot, then cuts).
-- **Locking**: everything goes through `loginctl lock-session`; hypridle's
-  `lock_cmd` (`lock`, in `hypridle.nix`) is the only thing that runs hyprlock,
-  never twice: a `flock` in `$XDG_RUNTIME_DIR` decides, let go before the
-  final `idle unlocked` so a lock asked for meanwhile still comes, and `pidof`
-  for one run by hand. It runs in a scope of its own (`systemd-run --user
-  --scope`), so a switch restarting hypridle leaves the lock up. Under an idle
-  dim it asks the shell its darkness (`idle hold`, which also freezes the dim)
-  and starts hyprlock on a copy of its config (`$XDG_RUNTIME_DIR`) with brightness 0.6 ÷ (1 − darkness), so every lock ends
-  on the same picture. `on_lock_cmd` (`idle locked`) drops the dim and blocks
-  new ones; `on_unlock_cmd` and `lock` exiting (`idle unlocked`) clear all.
-  hyprlock dying by a signal is started again, three times at most
-  (`allow_session_lock_restore`), so a crash never needs a TTY.
-- **Idle dim** (`quickshell/idle/`, layer `quickshell:idle`): 10 s before the
-  lock hypridle runs `qs ipc -c shell call idle fade 10 0.4` (0.4 black for
-  hyprlock's 0.6), its resume `cancel`, so input brings the screens back. A
-  fingerprint unlock (no input) clears it through `on_unlock_cmd`. hypridle is
-  the one clock and input watcher; without a shell the lock just comes. Sleep
-  and the power menu lock at once. A fade whose lock or cancel never comes
-  (hypridle restarted mid-fade) lifts 10 s after it ends, and a hold whose
-  lock never comes (the lock command killed after `hold`) 10 s after it.
-- **Screenshots**: one `writeShellApplication` (`scripts/freeze-region.sh`),
-  the screen frozen while slurp selects. `copy` (SUPER+Q, the control
-  centre) puts the region on the clipboard, silently; `edit` (SUPER+SHIFT+Q)
-  opens it in Swappy (`swappy.nix`; red rectangles to start, the panel shown,
-  Ctrl+C copies and Ctrl+S saves to `~/Pictures/screenshots`, either
-  closing it, silently). It floats and centres by itself, its window fixed to
-  the shot (up to 75 % of the screen; Hyprland's `size` and `min_size` rules
-  do not reach a window that cannot resize), a rule keeps the focus on it,
-  and it opens in about a third of a second;
-  Satty took a second (GTK4, libadwaita and a GL canvas), and Flameshot 13
-  freezes only the first monitor under Hyprland. Escape in slurp sends
-  nothing; a failure is a critical "Screenshot Failed".
+  `services.fprintd`, PAM `fprintAuth` off). Screenshot blurred (`blur_passes =
+  3`) at brightness 0.6, `contrast = 1` (`dark_5` fallback); `fadeIn` 600 ms,
+  `fadeOut` off.
+- **Locking & idle dim** (`hypridle.nix`, `quickshell/idle/`): 10 s before lock,
+  hypridle calls `qs ipc -c shell call idle fade 10 0.4` (`cancel` on resume).
+  Locking goes through `loginctl lock-session` → hypridle's `lock_cmd` (`lock`
+  in its own `systemd-run --user --scope`, guarded by `flock` in
+  `$XDG_RUNTIME_DIR` + `pidof`). Under a dim, `lock` calls `idle hold` and
+  writes `$XDG_RUNTIME_DIR/hyprlock-dimmed.conf` with brightness `0.6 / (1 -
+  darkness)`. `on_lock_cmd` (`idle locked`) drops the dim; `on_unlock_cmd` and
+  `lock` exiting (`idle unlocked`) clear all. A crashed hyprlock restarts up to
+  3 times (`allow_session_lock_restore`). Stale fades/holds lift after 10 s.
+- **Screenshots** (`scripts/freeze-region.sh`, `swappy.nix`): freezes screen
+  with `wayfreeze` while `slurp` selects; `copy` (SUPER+Q, control centre) sends
+  PNG to `wl-copy`, `edit` (SUPER+SHIFT+Q) pipes uncompressed PPM into Swappy
+  (`stay_focused` window rule, saves to `~/Pictures/screenshots`).
 
 ## The Quickshell shell (`hyprland/quickshell/`)
 
-[Quickshell](https://quickshell.org) 0.3.2, patched until upstream has the
-fixes: `quickshell-image-data.patch` drops an `image-data` hint whose sizes
-outrun its bytes (read past its end, any client could crash the shell) and
-honours the client's rowstride; `quickshell-crash-relaunch.patch` has a crash's
-relaunch and its reporter each open the instance's memfd anew (on one shared
-offset the relaunch sometimes read nothing and started with no config);
-`quickshell-service-restart.patch` registers a NetworkManager device once
-(starting again, NetworkManager named each twice) and follows BlueZ going and
-coming (gone, its adapter stayed; started late, it was never seen);
-`quickshell-fileview-commit.patch` fails a save whose atomic commit failed (a
-full disk read as saved); `quickshell-colorquant-cancel.patch` lets a
-`ColorQuantizer`'s cancel reach its run, and a new source or its destruction
-no longer holds the GUI thread until the whole thread pool is done (seconds
-per large cover). The shell `qst clock` moves is the same build on the system
-malloc. `quickshell.nix`
-runs it as `quickshell.service`: restarted when the shell changes
-(`X-Restart-Triggers`), 1 s after a crash, no start limit (hotplug bursts),
-`MemoryMax=2G` without swap (it sits near 500 MiB; past it the kernel kills
-it, `Result=oom-kill`, which `Restart=on-failure` restarts, as a transient unit
-showed),
-`QS_PIPEWIRE_IMMEDIATE_RECONNECT=1` (without it PipeWire not up as the shell
-starts is never connected to). Quickshell's own guard also restarts a crashed
-instance in place, an exec under the same pid, and logs "Quickshell has crashed
-under pid N" (the pid of a core-dump child, not the shell's); what the crashed
-shell ran stays its child until its next write fails.
+[Quickshell](https://quickshell.org) 0.3.2 with five patches in `patches/` (see
+`TODO.md` `## Upstream`: `quickshell-image-data.patch`,
+`quickshell-crash-relaunch.patch`, `quickshell-service-restart.patch`,
+`quickshell-fileview-commit.patch`, `quickshell-colorquant-cancel.patch`).
+`quickshell.service` restarts on `X-Restart-Triggers`, 1 s after a crash,
+`StartLimitIntervalSec=0`, `MemoryMax=2G` (`MemorySwapMax=0`),
+`QS_PIPEWIRE_IMMEDIATE_RECONNECT=1`. Quickshell's crash guard also re-execs in
+place under the same pid (logging the core-dump child's pid).
 
 Components: `bar/`, `center/`, `controls/`, `launcher/`, `notifications/`,
-`osd/`, `power/`, `shortcuts/`, `tooltip/`, `weather/`, `idle/`; `shell.qml`
-only instantiates them, once `qs list -p` shows no older shell of this config
-on this display (one run by hand beside the unit's quits before it shows anything; a failed
-check starts it anyway). `common/` holds what several share: the STYLE.md
-pieces, `Theme` (only it reads `Colors`), `Panels`, `Overlay`, `Popover`,
-`ClickAway`, `Screens`, `Time`, `StateFile`, `Command`, `Deadline`, `Watcher`, `Detached`, `WheelSteps`,
-`WorkspaceOwners`, `Tooltips`, `Machine` (os-release's `LOGO=` through the
-icon theme, hostname, uptime).
+`osd/`, `power/`, `shortcuts/`, `tooltip/`, `weather/`, `idle/`, instantiated by
+`shell.qml` once `qs list -p` shows no older instance on this display. Shared
+primitives live in `common/`.
 
 ### Wiring
 
-- **`Panels`**: the one open panel by name; opening one closes the others;
-  nothing opens with no monitor on (it would land on `FALLBACK` holding the
-  keyboard). The center and the control centre are one per screen, so a clock
-  opens its own and another's never moves a window still fading out. IPC
-  `panels open|close|toggle <name>`: `apps`, `clipboard`,
-  `monitors`, `windows`, `nixpkgs`, `shortcuts`, `power`, `gallery` (qs-test
-  only, which adds itself to `Panels.names`), per screen `center:DP-1`,
-  `controls:DP-1`, `tray-menu:DP-1` (a tray menu opens only from a press on
-  its item; named alone it closes again); `center` or `controls` alone is the
-  focused screen's. Any other name opens nothing (an unknown one warns): open,
-  it would hold the clicks and the popups with nothing shown. A screen's panel
-  closes as the screen goes from `Screens.real`. `Panels.center` is any open
-  center.
-- **`Overlay`**: the full-screen layer a panel lives in; a click off its `card`
-  or a window elsewhere taking the keyboard closes it. Exclusive keyboard only
-  until it has it, or a window clicked on another monitor never got it.
-  `Popover` (the control centre, the center, the power menu) is one that fades
-  in and out, letting clicks and the keyboard go as it closes, then says
-  `hidden`; reopened as it fades, it asks for the keyboard again.
-- **`Card`** keeps the focused item whole in view in every list it is in, once
-  keys have moved it. Tab and the arrows step through a ListView by index,
-  making a row out of view (Qt's chain puts rows made while scrolling back
-  last). Return and Space act once on a held key.
-- **`ClickAway`**: a layer under the windows on every screen, taking input only
-  while a panel is open, so bare desktop closes it.
-- **`Screens`**: screens less Hyprland's `FALLBACK`, and the focused one.
-- **`Command`**: a process whose failure (even to start) becomes a
-  notification, or a log line while `quiet`; stopped and failed after
-  `timeout` ms (10 s; 5 s for the shortcuts, 30 s past curl's own, 120 s for
-  the clipboard's first decode, 0 for the package list), as each runs one at a
-  time and a hung one would hold its feature for good; its stderr goes
-  escaped and cut to its last 1000 characters. **`Deadline`** does the
-  same for a bare `Process` (Caps Lock, Caffeine's state, night light, the VPN
-  list), counted from each start, SIGKILL 2 s after its SIGTERM.
-  **`StateFile`** writes nothing until its read is done or found no file
-  (`ready`). **`Detached`**: one
-  `systemd-run --user --scope` per app, since a service restart kills its
-  cgroup; a program not on PATH is a critical notification instead. **`Watcher`**: a long-lived command started again as it stops,
-  backing off until a run lasts a minute, with SIGPIPE back to its default
-  (Quickshell's children inherit it ignored), so one a crashed shell left
-  behind goes at its next line; nmcli, which ignores it itself, runs under a
-  reader that takes it along. **`Time`** polls the clock each second rather
-  than a `SystemClock`, which spins through a repeated DST hour. **`WheelSteps`**: whole notches,
-  positive up, a touchpad's small steps adding up to them, a part notch
-  dropped as the wheel turns back.
-- **Nix in the QML** is only the `qs.nix` module in the store copy: `Colors`
-  (the palette, translucent colours as Qt `#aarrggbb`), `Hyprsplit.workspaces`
-  and `Symbols` (MDI 7.4 from `@mdi/svg`, `scripts/symbols.mjs` over
-  `scripts/symbols.tsv`). So the shell runs from the built copy
-  (`programs.quickshell.configs.shell`), not the checkout.
-- **Tools by name from PATH** (`cliphist`, `wl-copy`, `pw-play`, `notify-send`,
-  `xdg-open`, `systemd-run`, `hyprmoncfg`, `wezterm`, `awk`, `find`, `curl`, `nixpkgs-index`,
-  `nixpkgs-run`, `hyprctl`, `systemctl`, `wpctl`, `camera-users`,
-  `backlight-watch`, `nmcli`, `nm-connection-editor`, `brightnessctl`,
-  `bluetui`, `pwvucontrol`, `qs`, systemd's `busctl` and util-linux's `setpriv`), so it works as any rice: an exception to store paths;
-  `quickshell.nix` installs those no other feature does.
-- **Scale**: designed at scale 1 (1920x1080). Hyprland's per-monitor scale
-  handles dense screens; HM `quickshell.scale` (default 1, the desktop 1.2)
-  sets `QT_SCALE_FACTOR` for the shell alone, removed for what it launches.
-- **A new component**: a directory with a `Scope`, a line in `shell.qml`, an
-  `IpcHandler` if scripts drive more than its panel, and for a keybind a
-  `GlobalShortcut` bound in `quickshell.nix` with
-  `hl.dsp.global("quickshell:<name>")` (no `qs ipc` process per press).
+- **`Panels`**: single active panel name; nothing opens when `Screens.real` is
+  empty (avoids `FALLBACK`). Global: `apps`, `clipboard`, `monitors`, `windows`,
+  `nixpkgs`, `shortcuts`, `power`, `gallery` (qs-test). Per-screen:
+  `center:DP-1`, `controls:DP-1`, `tray-menu:DP-1` (bare `center`/`controls`
+  resolve to `Screens.focused`; `tray-menu` opens only from a tray press).
+  Closes when its screen leaves `Screens.real`.
+- **`Overlay` / `Popover` / `ClickAway`**: `Overlay` is a full-screen layer
+  taking `Exclusive` keyboard focus only until focused, then `OnDemand` so
+  clicking a window on another monitor transfers focus and closes the panel.
+  `Popover` adds fade/slide and emits `hidden`. `ClickAway` sits at
+  `WlrLayer.Bottom` on every screen, masked unless a panel is open.
+- **`Card`**: keeps keyboard-focused items in view across nested `Flickable`s
+  and steps through `ListView` delegates by index (creating off-screen rows).
+- **`Command` / `Deadline` / `Watcher` / `Detached` / `StateFile` / `Time` / `WheelSteps`**:
+  - `Command`: `Process` with `Deadline` (default 10 s; 5 s shortcuts, 30 s
+    curl, 120 s clipboard cache, 0 nixpkgs index); notifies on failure (or logs
+    when `quiet`), escaping and trimming stderr to 1000 chars.
+  - `Deadline`: stops a bare `Process` (SIGTERM, then SIGKILL after 2 s),
+    restarted on each `started` signal. Required on every `Process` outside
+    `Command` and `Watcher` (except `Net.qml`'s `portalNote`), enforced by
+    `qs-design-lint`.
+  - `Watcher`: long-lived process with `env --default-signal=PIPE` (Quickshell
+    children inherit SIGPIPE ignored) and exponential backoff (5 s to 300 s,
+    reset after 60 s uptime).
+  - `Detached`: launches apps via `systemd-run --user --scope` with
+    `QT_SCALE_FACTOR` cleared; notifies if the binary is not on `PATH`.
+  - `StateFile`: delays `writeAdapter()` until initial load finishes (`ready`).
+  - `Time`: 1 s `Timer` (`SystemClock` spins on repeated DST hours).
+  - `WheelSteps`: accumulates touchpad partial deltas into 120-unit notches,
+    resetting on direction change.
+- **Nix inputs to QML** (`nix/` in the built store dir): `Colors` (`#aarrggbb`),
+  `Hyprsplit.workspaces`, `Symbols` (MDI 7.4 paths from `scripts/symbols.tsv`).
+  Tools are called by name from `PATH`; `quickshell.nix` installs what other
+  features don't. `quickshell.scale` sets `QT_SCALE_FACTOR` on the service.
 
 ### QML conventions
 
@@ -566,11 +388,10 @@ icon theme, hostname, uptime).
   device pixel ratio: an `Image` kept to warm another's must match all of them
   (`Media`'s held cover).
 - A QML `Timer` at interval 0 never fires: 1 is the next turn.
-- A `ScriptModel` with `objectProp` mis-diffs rows rebuilt as new objects
-  (TODO.md): a moved row keeps its old object, and from a row whose key matches
-  but whose object differs it replaces row after row in place, so an insertion
-  renames every row after it and appends one. Rows a binding rebuilds go
-  through `common/keep.js`, which keeps each unchanged row the same object.
+- A `ScriptModel` with `objectProp` keeps delegates whose key stays across
+  rebuilds, but mis-diffs when rebuilt rows are new objects (`TODO.md`): rows a
+  binding rebuilds must go through `common/keep.js` so unchanged rows keep object
+  identity.
 - A `Singleton` is created on first use, so an unread one's `IpcHandler` does
   not exist, and `qs ipc` says "Target not found." with exit 0.
 - A value at the moment a state flips depends on binding order: derive it from
@@ -595,9 +416,6 @@ icon theme, hostname, uptime).
   the shell tracks night light itself.
 - Bluetooth without an agent pairs only what needs no code; a failed `pair()`
   shows only as `pairing` ending without `paired`.
-- A `ScriptModel` with `objectProp` keeps a delegate whose key stays: lists
-  rebuilt from bindings keep their state (an open menu, a typed password) only
-  through it.
 - An `Instantiator` over a plain array rebuilds every delegate on each change
   (a process killed and run again, a watcher's state lost): a `ScriptModel`.
 - A notification replaced in place is soon gone, and calling it throws: compare
@@ -627,195 +445,23 @@ icon theme, hostname, uptime).
 
 ### Components: what the code does not say
 
-- `launcher/`: one `LauncherWindow`, a `LauncherMode` per feature, each its own
-  global shortcut (`quickshell:launcher-<name>`): SUPER+D `apps`, SUPER+V
-  `clipboard`, SUPER+P `monitors`, SUPER+Tab `windows`, SUPER+N `nixpkgs`. A
-  mode sets `rows` (unique `key`s keep delegates), `fields`, a `glyph` or
-  `image`, optional `preview` and `find`. `search.js`: each word a substring,
-  or a loose field's letters in order, or from four letters a word with one
-  slip, ranked below; only a row's fields are marked. The card opens full
-  height so it holds still while typing. A new query starts at its best
-  match, even when it matches the same rows. `apps` ranks equal matches by `AppUsage` (log2 of the summed 2^weeks of
-  each launch: a launch counts half as much a week later, and the stored number
-  never needs decaying; an id whose use reads exactly 0, about a year
-  unused, is dropped at the next launch) and warms every icon at start (an icon Papirus lacks costs thousands
-  of stats). `clipboard` decodes each clip once into Quickshell's cache, pruned
-  to what cliphist lists; it searches cliphist's preview, a clip's first 100
-  characters (a picture's size and format too, never the counts under it); a
-  clip is decoded to a file of its own before wl-copy takes it, so one that
-  fails says so; each copy and delete is its own process; one listing per
-  open serves the rows and the cache pass;
-  cliphist with no database yet ("please store something first") is an empty
-  history.
-  Rows rebuilt under the same query (a retitled window, the counts) keep the
-  selection by key; while its rows load a mode says nothing (`loading`). A mode with a preview keeps its pane, empty while nothing matches, so the card never changes shape under the keys. `monitors` lists the profile hyprmoncfgd would apply
-  next first (`Recommended`), reloading a second after hotplug bursts.
-  `windows` is wlr-foreign-toplevels in Hyprland focus order with live
-  previews, none of a window whose size Hyprland has not given. `nixpkgs`
-  searches the locked `nixpkgs-unstable`'s ~130 000 packages (a TSV built from
-  its `packages-info.nix` as the channel's packages.json is, about 40 s and
-  7 GiB at each bump; `nixpkgs-index` links it into the cache dir on every
-  open, so a rebuild's shows at the next; held as two strings, as read and
-  lowered, with each line's start and name end in typed arrays, indexed a chunk a frame,
-  so keys land meanwhile: ~80 MiB where a string per package took ~220 and kept
-  ~95 after a release. A search scans the lowered string once per word, a
-  line's first place only; a memo keyed on the ranks, no slip pass: it would
-  cost a pass over every row per key. The strings and the file go a minute
-  after the launcher closes, given back whole, and the next open reads the list
-  again).
-- `nixpkgs-run`: builds `<attr>` from the same locked source with a progress card
-  (`nixpkgs-progress.jq` over nix's internal-json), then runs it in a transient
-  `systemd-run --user` service sandboxed by systemd: `ProtectSystem=strict`,
-  `PrivateTmp`, tmpfs over `$HOME` and `$XDG_RUNTIME_DIR`, only PipeWire, X11
-  and GTK/fontconfig/cursor settings bound back, no nix daemon, D-Bus or
-  podman socket (the user is in `podman`, so rootful podman is root), and no
-  device but `/dev`'s pseudo-devices (`PrivateDevices`): no GPU (Mesa renders
-  in software), camera, fuse, or input, raw HID and USB node that reads or
-  types keys or flashes a keyboard (ZSA's rules hand theirs to the user, the
-  Voyager's `0666`), one plugged in later included.
-  Wayland through its own `security-context` socket, so Hyprland hides
-  protocols that type into or capture other windows (X11 apps still share
-  Xwayland). Desktop-entry programs run alone, others in wezterm, held open on
-  failure or a run under 5 s.
-- `shortcuts/` (SUPER+?): `hyprctl binds -j` per open; numbered and directional
-  binds folded, media keys out (the config has no submaps); up to
-  three balanced columns, shrunk only when none fits; it opens once the binds
-  are read.
-- `tooltip/`: the tooltip layer per screen (overlay, no input), drawn only while
-  `Tooltips` shows one there; an app's text plain, at most a banner wide.
-  From one tooltip the next shows at once (GTK's browse mode).
-- `power/` (SUPER+X): five tiles, each key a keycap on it (pressed without Alt), Reload
-  Hyprland, Restart to Firmware where logind's `CanRebootToFirmwareSetup` says
-  so; ending the session or machine takes a second press within 5 s of the
-  first, never a held key's repeat. The pointer moves the selection once it
-  moves; actions run as a `Command`, so a refusal says so.
-- `bar/`: per screen. Workspaces led by the distro's logo (`Machine`, 22 px in
-  a workspace's square); other monitors' workspaces still
-  here are named after them (`DP2-1`, `WorkspaceOwners`, remembering connectors
-  across unplugs). Quickshell refreshes monitors only as one comes and drops
-  windows opened on a workspace it has not loaded, so `Bar.qml` refreshes on
-  those events and 300 ms after a burst. The status button, laid from its right edge, shows what records
-  (`Privacy`), bell or Do Not Disturb, VPN, link, Bluetooth, a muted mic,
-  volume, battery, a cup while Caffeine is on; the wheel steps the volume. The
-  tray (`Tray`) shows its first three icons and "+N", and every icon while the
-  pointer is in `BarWindow`'s right-end zone, which is the buttons' parent (hover
-  reaches ancestors, not siblings beneath).
-  `TrayMenu` (panel `tray-menu:SCREEN`) cascades as GTK's, takes the keyboard
-  (Exclusive only until it has it, so a window clicked elsewhere gets it and
-  the menu goes), and takes input in a row's height of slack around each card
-  (less the bar, which keeps the tray icon's hold and its second click): an
-  overshoot keeps it as long as it rests there, a press there closes it, and
-  past it the menu goes at once unless keys drive it; Escape in
-  a submenu goes back; a card is at most the screen, scrolling, its labels
-  plain and elided.
-- Caffeine (`controls/Caffeine.qml`, IPC `caffeine toggle|set|active`) is the
-  `caffeine.service` user unit (`systemd-inhibit --what=idle`), so it outlives
-  a shell restart.
-- `weather/`: MET Norway for the time zone's city (`/etc/localtime` via
-  `zone.tab`, no address lookup; a zone without coordinates is said once),
-  every half hour and when a suspend skipped one. MET's terms: the forecast is
-  cached (`weather.json` in the cache dir) with its Expires and
-  Last-Modified, asked for again only once expired and only if modified; a
-  failed fetch keeps the last. MET's icons fetched by `quickshell.nix`.
-- `notifications/`: the daemon and popups. `Notifs` keeps each as a `NotifEntry`
-  until dismissed, a second past close so views slide it away. Popups go to the
-  monitor focused on arrival, five at most; over a fullscreen window only
-  critical ones. Same card updates in place for a stack tag
-  (`x-canonical-private-synchronous`, `x-dunst-stack-tag`), an id, or the same
-  app, summary and body within 2 s; a stack tag is its app's own, and saved.
-  Past 30 a second (critical apart) a flood is
-  turned away and summed in one card, and an update in place (by id
-  too) only updates its card (no reorder, popup or sound); text is cut before layout (a megabyte held
-  the shell for seconds); newest three per app, 100 in all. Body markup filtered
-  to the spec (`markup.js`). elementary OS sounds via `pw-play`, one per 300 ms,
-  none past 30 s; a client's `sound-file` only if it is a plain file under
-  10 MB (never a pipe or a device), ours otherwise.
-  A banner never expands: a click runs its default action, else its one
-  button, else puts it away; a right click dismisses it (the user's, over the
-  HIG); the pointer on it holds its timeout; it goes as it came. An update closed in the same turn is not put back.
-  `History` saves atomically to the state dir (no transient ones, 7 days,
-  `history.js`), with every picture copied into the cache dir: a client's
-  file by a process (a plain file of up to 10 MB, read under a 2 s timeout),
-  as only the copy is drawn and saved; one only the server held grabbed off
-  screen once in a window of their own (`PictureCopies`, a 1 px overlay on
-  the first screen, moved rather than destroyed as monitors go; a grab waits
-  for a monitor, and one its window took down is made again); a prune spares
-  pictures newer than its list and those of live notifications. App names
-  key `Map`s, so `__proto__` is just a name. `Notifs` is read at start, so
-  the server runs with no monitor on. IPC `notifications toggleDnd|setDnd|dnd|count|clear|hidePopups`.
-- `center/`: GNOME's date menu under the clock, one per screen (`center:DP-1`): `Media`'s
-  player's `MediaCard`, notifications grouped per app, calendar (ISO weeks) and weather
-  where there is room. Opening it checks all, puts popups away and sorts the
-  groups; while open a group keeps its place as its notifications go, a new app
-  comes in on top. Clear slides every group in view off at once (each its own
-  swipe) and dismisses the rest unanimated, no Undo; a card whose group gained
-  one mid-slide comes back. Collapse All also shuts each card's More. A click
-  runs a lone card's default action; its arrow (a button) expands it; a right
-  click dismisses a card or group. The list's wheel glides, but over the media
-  card the card's own wheel goes first. Do Not Disturb is a switch in its
-  footer, or a right click on the clock.
-- `controls/` (SUPER+A): GNOME's quick settings: `Header` (the battery, or
-  without one the machine), `Levels` (the volume, its arrow
-  opening Sound: Output and Input, a symbol per device from its PipeWire
-  properties, `devices.js`, and Audio Settings (pwvucontrol, whose meters
-  Privacy already skips as passive); no mic mute; dim but for the arrow
-  with a microphone and no output; each backlight), the `Pill`s
-  the machine has (`Controls.toggles`), a `Menu` under the row that opens it (one slot
-  per row, so its menus swap in place at once, the slot easing to the new
-  height; a menu fades as its slot eases open or shut, the user's pick over
-  GNOME's two steps; one moving to another row eases shut as fast as the other opens,
-  so the card moves one way; a new menu comes at its full height, rows arriving
-  only once it is drawn; rows keep the order they came in while it is open),
-  `InUse` (`Pill`s raising the app's window) while something records. Backends are singletons: `Net`
-  (Quickshell.Networking for Wi-Fi and wired, every Wi-Fi card's networks,
-  under each card's name where there are several, as GNOME's; a hidden network
-  by name: `nmcli connection add` a profile marked hidden, the password then
-  over D-Bus (`connectWithPsk`), never on a command line, the profile gone
-  again if it never connects; a WPA key NetworkManager would refuse is
-  refused in the prompt; WEP and other keys `connectWithPsk` cannot take go
-  to `nm-connection-editor`; `nmcli` for VPNs; a captive
-  portal gets a card; Wi-Fi without internet offers Sign In too, as a portal
-  blocking DoT reads as limited: `nmcli device modify` gives the connection,
-  not the profile, DHCP DNS without TLS, `device reapply` once online), `BluetoothDevices` (pair, trust, connect in one click; a
-  PIN device goes to bluetui), `Volume`, `Microphone`, `NightLight`
-  (hyprsunset, state kept and restored when hyprsunset restarts), `Media`
-  (the card's player: the last to start, once it has played 1.5 s, so a
-  YouTube hover preview never takes it; the shown one kept 2 s after it pauses
-  or stops, then the card goes back to the newest still playing, else stays
-  on it, paused. With two or three players playing or paused the card has
-  a button each in arrival order, and a click pins that one: it holds while
-  its player plays, and goes when it is clicked again, the choice goes (one
-  player, or a fourth), or its player has stopped playing and another plays.
-  The wheel on the card steps through them, pinning each, round and back; on
-  its seek bar it seeks. A title or artist cut short slides to its end and
-  back while the pointer is on the card.
-  The card is the cover's colour, `Theme.cover` over `ColorQuantizer`'s eight:
-  OKLab 0.40, the seek bar and play button 0.84, white on a grey cover; the
-  art square, or as wide as 16:9 for a video's thumbnail. Art is
-  read from a copy in the cache dir (a local file copied anew under `timeout`
-  and 20 MB, so a FIFO or a device holds nothing up and a deleted cover never
-  makes Qt warn), from the start rather than as the center opens:
-  remote art downloaded to the cache dir in the background, kept by URL (the
-  last 32, pictures only), and held decoded so the card has it at once),
-  `Power` (UPower display device), `Privacy` (a capture stream from a mic while
-  audio flows, meters and passive filters aside; any `Video/Source` without a `device.api` (a portal's screen cast, or another); a camera
-  via PipeWire or open on `/dev/video*` for half a second, `camera-users`).
-  `names.js` makes device and network names safe for one line.
-- `osd/`: what just changed, on the focused monitor, 1.5 s, bottom centre 4 em
-  up. `Osd` shows changes as made, not states as found: each `Watch` takes in
-  values arriving within 500 ms of its key or readiness changing (startup,
-  PipeWire restarts, a new output's own volume show nothing); each
-  `DeviceWatch` shows a new default only once settled (400 ms) and different.
-  Brightness from `backlight-watch` (`udevadm monitor` on backlight uevents,
-  `name brightness max;` per line). Caps Lock: Hyprland's `input.keyboard.key`
-  sees key 66 go up, dispatches `quickshell:caps-lock`, the shell reads
-  `hyprctl devices -j` then and 150 ms later. The volume and brightness keys
-  also dispatch `quickshell:osd-volume` / `osd-brightness` (own binds), so a
-  level at its end still shows. The microphone shows only as it is muted (a
-  call's gain moves its level all the while); the mute key also dispatches
-  `quickshell:osd-microphone`, read through `wpctl`, so a virtual input shows
-  too. A Bluetooth headset switching profile is the same output. The volume
-  key raises to 100 % and never pulls a level past it back down.
+- `launcher/`: one `LauncherWindow`, a `LauncherMode` per feature (`quickshell:launcher-<name>`): SUPER+D `apps`, SUPER+V `clipboard`, SUPER+P `monitors`, SUPER+Tab `windows`, SUPER+N `nixpkgs`. `search.js` scores substring, loose in-order letters, or ≥4-char 1-edit slip; only searched fields are bolded. Rebuilt rows under the same query keep selection by `key`.
+  - `apps`: ranks ties by `AppUsage` (`log2(sum(2^weeks))`, never needs decaying; entries reading 0 after ~1 yr are pruned) and warms icons in `Papirus-Dark` on load.
+  - `clipboard`: one `cliphist list` per open feeds both the rows and the background cache pass (thumbnails under 64 MiB / 50 MP, line/char counts); picking a clip decodes to a temp file before `wl-copy` so failures notify; an uninitialised DB ("store something first") is treated as empty.
+  - `monitors`: lists `hyprmoncfg status`'s `recommended_profile` first, reloading 1 s after hotplug bursts.
+  - `windows`: `ToplevelManager.toplevels` in Hyprland `focusHistoryID` order (focused window last) with live `ScreencopyView` previews once Hyprland reports positive size.
+  - `nixpkgs`: searches locked `nixpkgs-unstable` (~130k packages; TSV built from `packages-info.nix`, linked into cache dir by `nixpkgs-index` on open; held as raw + lowered strings with line/name offsets in `Int32Array`s, indexed 20k lines/frame, ~80 MiB, freed + `gc()` 60 s after close; substring scan + rank-keyed memo, no slip pass).
+- `nixpkgs-run`: builds `<attr>` from the locked source with a progress notification (`nixpkgs-progress.jq` over `--log-format internal-json`), then runs it in a transient `systemd-run --user` service (`ProtectSystem=strict`, `PrivateTmp=yes`, tmpfs `$HOME` and `$XDG_RUNTIME_DIR`, `PrivateDevices=yes`, nix daemon / D-Bus / podman / docker sockets inaccessible, PipeWire + X11 + GTK/fontconfig/icons bound in, Wayland via `security-context` socket so Hyprland hides capture/input protocols). Desktop-entry apps run directly; others in wezterm (held open on non-zero exit or <5 s runtime).
+- `shortcuts/` (SUPER+?): `hyprctl binds -j` per open; folds numbered and directional binds, skips `XF86*`, balances up to 3 columns, opens once loaded.
+- `tooltip/`: per-screen overlay (`WlrKeyboardFocus.None`), plain text capped at 34 em, 500 ms hover delay or immediate from a recent tooltip (GTK browse mode).
+- `power/` (SUPER+X): five tiles with keycaps (pressed without Alt), Reload Hyprland, Restart to Firmware (when logind `CanRebootToFirmwareSetup` says `yes`/`challenge`); destructive/session actions take a second press within 5 s (ignoring auto-repeat).
+- `bar/`: per screen. Distro logo (`Machine`), workspaces (`WorkspaceOwners` remembers connector names across unplugs for foreign `DP2-1` badges; `Bar.qml` refreshes workspaces/toplevels on `openwindow`/`renameworkspace` + 300 ms settle), clock (right-click toggles DND), `Tray` (first 3 icons + `+N`, expands on hover in `BarWindow`'s right-end parent zone, 600 ms linger; `TrayMenu` cascades with 1-row slack region around cards), `StatusButton` (right-aligned animated glyphs for `Privacy`, `Caffeine`, DND/bell, VPN, network, Bluetooth, muted mic, volume, battery; wheel steps volume).
+- `Caffeine` (`controls/Caffeine.qml`, IPC `caffeine toggle|set|active`): starts/stops user unit `caffeine.service` (`systemd-inhibit --what=idle`), surviving shell restarts.
+- `weather/`: MET Norway for `/etc/localtime`'s city via `zone.tab` (no IP lookup); cached in `weather.json` with `Expires` and `Last-Modified` (`If-Modified-Since`), refreshed every 30 min and after suspend gaps.
+- `notifications/`: IPC `notifications toggleDnd|setDnd|dnd|count|clear|hidePopups`. `Notifs` keeps `NotifEntry`s 1 s past close for exit animations; popups on focused monitor (max 5; over fullscreen only critical). Dedupes by stack tag (`x-canonical-private-synchronous`, `x-dunst-stack-tag`), id, or same app/summary/body within 2 s. Floods past 30/s (critical counted separately) are dropped and summarized; text is truncated (`maxSummary` 500, `maxBody` 5000, `maxApp` 100); keeps 3/app, 100 total. Markup filtered by `markup.js`; sounds via `pw-play` (300 ms gap, 30 s max, client `sound-file` only if regular file ≤10 MB). `History` saves non-transient entries (7 days, `history.js`); client files are copied into cache (≤10 MB, 2 s timeout) and server-only `image://` pixmaps are grabbed off-screen in `PictureCopies` (1 px overlay on `Screens.real[0]`, moved rather than destroyed across hotplugs).
+- `center/`: per screen (`center:DP-1`). `MediaCard`, per-app `NotificationGroup`s (order frozen while open; Clear slides visible groups and dismisses off-screen ones; Collapse All also closes `More`), ISO-week `Calendar` and `Forecast` when ≥24 em fits beside the 38 em list.
+- `controls/` (SUPER+A): `Header` (battery pill or `Machine` + screenshot/lock/power), `Levels` (volume slider + Sound menu with `devices.js` symbols and `pwvucontrol`; backlight sliders via `Brightness`), `Pill` grid (`Controls.toggles`), one `Menu` slot per toggle row (swaps in place within a row, eases shut/open across rows; row order frozen while open; filter shown past 20 rows), `InUse` pills raising recording apps. Backends: `Net` (Wi-Fi/wired via `Quickshell.Networking`, hidden SSIDs via `nmcli connection add` + D-Bus `connectWithPsk`, VPNs via `nmcli`, captive portal card + DoT-relax Sign In via `nmcli device modify` / `reapply`), `BluetoothDevices` (pair+trust+connect, PIN devices open `bluetui`), `Volume`, `Microphone`, `NightLight` (`hyprsunset`), `Media` (1.5 s settle to ignore hover previews, 2 s hold on pause/stop, 2–3 player pin buttons + wheel cycle, OKLab 0.40/0.84 cover palette from cached art copy), `Power` (UPower), `Privacy` (active mic streams excluding `meters`/passive nodes, `Video/Source` without `device.api`, PipeWire or `/dev/video*` camera holders lasting 500 ms via `camera-users`).
+- `osd/`: 1.5 s on focused monitor. `Watch` suppresses values within 500 ms of key/readiness change; `DeviceWatch` waits 400 ms before announcing a new default device. Brightness from `backlight-watch` (`udevadm monitor`); Caps Lock from keycode 66 release (`quickshell:caps-lock`) polling `hyprctl devices -j` at 0 and 150 ms; volume/brightness/mic keys also fire `quickshell:osd-{volume,brightness,microphone}`. Volume Up caps at 100 % without clamping levels already above it.
 
 ## Build, check, format
 
@@ -850,10 +496,10 @@ Checks (`modules/flake/checks.nix`): `format` (`nixfmt --check` everywhere),
   64, 128), shadows off a `Card`, hand-turned arrows instead of
   `ExpanderArrow.pointing`, an inline component name in two files or shadowing
   `common/`, `flatMap`, text ending in a full stop, an ellipsis on a settings
-  item, a `MouseArea` naming no cursor, a plain space between number and unit,
-  an animation with no easing, a `Text` bound to an outside string (an app's
-  name, a title) without `textFormat` (markup could load a URL).
-  Deliberate exceptions are listed in the script with why.
+  item, a `MouseArea` naming no cursor, a `Process` with no `Deadline`, a plain
+  space between number and unit, an animation with no easing, a `Text` bound to
+  an outside string (an app's name, a title) without `textFormat` (markup could
+  load a URL). Deliberate exceptions are listed in the script with why.
 - `notification-markup`, `notification-history`, `launcher-search`, `names`,
   `sound-devices`, `keep`, `cover`, `wheel-steps`: `qmltestrunner` over
   `tests/tst_{markup,history,search,names,devices,keep,cover,wheel}.qml`, each with
