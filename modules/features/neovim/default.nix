@@ -52,8 +52,6 @@
               vscode-langservers-extracted
               yaml-language-server
               tofu-ls
-              # qmlls, qmlformat: the Qt Quickshell runs on, where there is one
-              qt6.qtdeclarative
               gopls
               # gopls' root_dir runs `go env`
               go
@@ -62,8 +60,12 @@
               nixfmt
               gofumpt
             ]
-            # clipboard = "unnamedplus"; macOS has pbcopy built in
-            ++ lib.optional pkgs.stdenv.hostPlatform.isLinux pkgs.wl-clipboard;
+            ++ lib.optionals pkgs.stdenv.hostPlatform.isLinux [
+              # qmlls, qmlformat: the Qt Quickshell runs on
+              qt6.qtdeclarative
+              # clipboard = "unnamedplus"; macOS has pbcopy built in
+              wl-clipboard
+            ];
         };
 
         xdg.configFile."nvim".source =
