@@ -13,7 +13,7 @@
         signal-desktop
         meld
         gimp
-        unstable.openmw
+        openmw
       ];
     };
 }

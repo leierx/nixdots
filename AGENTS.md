@@ -318,8 +318,8 @@ fprintd, NetworkManager), so it needs the NixOS half.
   would start nm-applet and PikaBackup's monitor. A change here shows at the
   next login. Hyprland asks rtkit for realtime scheduling (the module enables
   it; NixOS 26.11 dropped its `cap_sys_nice` wrapper).
-- **Monitors**: [hyprmoncfg](https://github.com/crmne/hyprmoncfg) (unstable,
-  built against the pinned Hyprland). Profiles are declared only
+- **Monitors**: [hyprmoncfg](https://github.com/crmne/hyprmoncfg) (built
+  against the pinned Hyprland). Profiles are declared only
   (`hyprmoncfg.profiles`, outputs by EDID, each its own VRR mode, workspace planning off) into one
   read-only store dir, so the TUI cannot save. Patched to ignore workspace
   rules a profile does not manage, and each output carries Hyprland's SDR

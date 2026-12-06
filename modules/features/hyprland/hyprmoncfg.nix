@@ -11,7 +11,7 @@
 
       # its hyprctl must match the running compositor
       hyprmoncfg =
-        (pkgs.unstable.hyprmoncfg.override {
+        (pkgs.hyprmoncfg.override {
           hyprland = config.wayland.windowManager.hyprland.package;
         }).overrideAttrs
           (old: {
