@@ -183,7 +183,12 @@ in
           securityContext
         ];
         text = ''
-          terminal=${lib.escapeShellArg (lib.getExe config.programs.wezterm.package)}
+          terminal=${
+            if config.programs.wezterm.enable then
+              lib.escapeShellArg (lib.getExe config.programs.wezterm.package)
+            else
+              "wezterm"
+          }
           nixpkgs=${nixpkgs}
           progress=${./scripts/nixpkgs-progress.jq}
         ''
@@ -233,7 +238,7 @@ in
         pkgs.pwvucontrol
       ]
       ++ lib.optionals osConfig.networking.networkmanager.enable [
-        # the control centre's VPNs, and its Network Settings…
+        # the control centre's VPNs, and its Network Settings
         osConfig.networking.networkmanager.package
         pkgs.networkmanagerapplet
       ];

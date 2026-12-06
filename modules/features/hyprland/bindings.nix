@@ -95,11 +95,13 @@ root: {
             desc = "Resize window";
             opts.mouse = true;
           })
-          (mkBind {
-            key = "Return";
-            dispatcher = exec (lib.getExe config.programs.wezterm.package);
-            desc = "Terminal";
-          })
+        ]
+        ++ lib.optional config.programs.wezterm.enable (mkBind {
+          key = "Return";
+          dispatcher = exec (lib.getExe config.programs.wezterm.package);
+          desc = "Terminal";
+        })
+        ++ [
           (mkBind {
             key = "w";
             dispatcher = "hl.dsp.window.close()";

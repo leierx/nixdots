@@ -378,7 +378,7 @@ build() {
   nix build --no-link --print-out-paths --impure --expr "
     let
       system = (builtins.getFlake \"path:$repo\").nixosConfigurations.$host;
-      home = system.config.home-manager.users.$USER;
+      home = builtins.head (builtins.attrValues system.config.home-manager.users);
     in
     system.pkgs.linkFarm \"qs-test-$host\" {
       shell = home.programs.quickshell.configs.shell;
