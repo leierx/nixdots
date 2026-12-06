@@ -450,7 +450,7 @@ EOF
 echo "systemd-run \$*" >> "$T/actions.log"
 case " \$* " in *' --scope '*) ;; *) exit ;; esac
 while [ "\${1#-}" != "\$1" ]; do shift; done
-case "\$1" in nixpkgs-run | xdg-open | freeze-region) exit ;; nixpkgs-index) exec "\$@" ;; esac
+case "\$1" in nixpkgs-run | xdg-open | freeze-region) exit ;; esac
 # While a fuzz runs, nothing it clicks starts an app in the session.
 [ -e "$T/no-launch" ] && exit
 # Its own process group, which reset kills: a window still starting has no client to kill yet. Out of the shell's, as a scope is.
@@ -458,7 +458,7 @@ echo \$\$ >> "$T/launched"
 unset QS_TEST_SHELL
 exec setsid "\$@"
 EOF
-  # The package list, a handful of packages rather than the channel's 400 MB, written once per session.
+  # The package list, a handful of packages rather than nixpkgs' 150 000 built from source, written once per session.
   cat > "$T/bin/nixpkgs-index" << EOF
 #!/bin/sh
 echo "nixpkgs-index \$*" >> "$T/actions.log"

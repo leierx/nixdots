@@ -114,14 +114,42 @@ in
         cp ${weathericons}/weather/svg/*.svg ${weathericons}/weather/legend.csv $out/weather/icons/
       '';
 
+      nixpkgs = root.inputs.nixpkgs-unstable;
+
+      # as the channel makes its packages.json, so the list is what nixpkgs-run builds from
+      nixpkgsList =
+        pkgs.runCommand "nixpkgs-unstable-packages.tsv"
+          {
+            nativeBuildInputs = [
+              osConfig.nix.package
+              pkgs.jq
+            ];
+          }
+          ''
+            NIX_STATE_DIR=$TMPDIR NIX_PATH= nix-instantiate --eval --raw --expr "import ${nixpkgs}/pkgs/top-level/packages-info.nix { }" > packages.json
+            {
+              echo ${nixpkgs.rev}
+              jq -r '
+                .packages | to_entries[] | .value as $p
+                | select($p.meta.available != false and $p.meta.broken != true)
+                | [
+                    .key,
+                    ($p.meta.mainProgram // $p.pname // .key),
+                    ($p.version // ""),
+                    (if $p.meta.unfree then "unfree" else "" end),
+                    (($p.meta.description // "") | gsub("[\t\n\r]+"; " "))
+                  ]
+                | @tsv' packages.json
+            } > $out
+          '';
+
       nixpkgsIndex = pkgs.writeShellApplication {
         name = "nixpkgs-index";
-        runtimeInputs = with pkgs; [
-          coreutils
-          curl
-          jq
-        ];
-        text = builtins.readFile ./scripts/nixpkgs-index.sh;
+        runtimeInputs = [ pkgs.coreutils ];
+        text = ''
+          packages=${nixpkgsList}
+        ''
+        + builtins.readFile ./scripts/nixpkgs-index.sh;
       };
 
       securityContext = pkgs.stdenv.mkDerivation {
@@ -156,6 +184,7 @@ in
         ];
         text = ''
           terminal=${lib.escapeShellArg (lib.getExe config.programs.wezterm.package)}
+          nixpkgs=${nixpkgs}
           progress=${./scripts/nixpkgs-progress.jq}
         ''
         + builtins.readFile ./scripts/nixpkgs-run.sh;

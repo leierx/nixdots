@@ -58,7 +58,7 @@ report() {
   done
 }
 
-if ! { NIXPKGS_ALLOW_UNFREE=1 nix build --no-link --print-out-paths --impure --log-format internal-json "github:NixOS/nixpkgs/$rev#$attr" >"$built"; } 2>&1 |
+if ! { NIXPKGS_ALLOW_UNFREE=1 nix build --no-link --print-out-paths --impure --log-format internal-json -f "$nixpkgs" "$attr" >"$built"; } 2>&1 |
   tee "$json" | jq -nrR --unbuffered -f "$progress" | report; then
   sed -n 's/^@nix //p' "$json" | jq -r 'select(.action == "msg" and .level == 0) | .msg' | sed 's/\x1b\[[0-9;]*m//g' >"$log"
   grep -v '^@nix ' "$json" >>"$log" || true

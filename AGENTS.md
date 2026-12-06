@@ -651,17 +651,19 @@ icon theme, hostname, uptime).
   selection by key; while its rows load a mode says nothing (`loading`). A mode with a preview keeps its pane, empty while nothing matches, so the card never changes shape under the keys. `monitors` lists the profile hyprmoncfgd would apply
   next first (`Recommended`), reloading a second after hotplug bursts.
   `windows` is wlr-foreign-toplevels in Hyprland focus order with live
-  previews, none of a window whose size Hyprland has not given. `nixpkgs` searches nixos-unstable's ~130 000 packages
-  (`nixpkgs-index` TSV, refreshed on every open through `systemd-run --scope`,
-  outside the shell's memory limit; held as two strings, as read and lowered,
-  with each line's start and name end in typed arrays, indexed a chunk a frame,
+  previews, none of a window whose size Hyprland has not given. `nixpkgs`
+  searches the locked `nixpkgs-unstable`'s ~130 000 packages (a TSV built from
+  its `packages-info.nix` as the channel's packages.json is, about 40 s and
+  7 GiB at each bump; `nixpkgs-index` links it into the cache dir on every
+  open, so a rebuild's shows at the next; held as two strings, as read and
+  lowered, with each line's start and name end in typed arrays, indexed a chunk a frame,
   so keys land meanwhile: ~80 MiB where a string per package took ~220 and kept
   ~95 after a release. A search scans the lowered string once per word, a
   line's first place only; a memo keyed on the ranks, no slip pass: it would
   cost a pass over every row per key. The strings and the file go a minute
   after the launcher closes, given back whole, and the next open reads the list
   again).
-- `nixpkgs-run`: builds `github:NixOS/nixpkgs/<rev>#<attr>` with a progress card
+- `nixpkgs-run`: builds `<attr>` from the same locked source with a progress card
   (`nixpkgs-progress.jq` over nix's internal-json), then runs it in a transient
   `systemd-run --user` service sandboxed by systemd: `ProtectSystem=strict`,
   `PrivateTmp`, tmpfs over `$HOME` and `$XDG_RUNTIME_DIR`, only PipeWire, X11

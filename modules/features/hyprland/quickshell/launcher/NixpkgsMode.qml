@@ -19,7 +19,7 @@ LauncherMode {
   property var index: root.empty()
   // The list being indexed, a chunk a frame.
   property var parsing: null
-  // A list fetched since this one was read, read on the next open, so a search never changes under the keys.
+  // A list linked since this one was read, read on the next open, so a search never changes under the keys.
   property bool stale: false
   // What this open searched, so backspace finds a query's rows again.
   readonly property var memo: ({ state: null })
@@ -155,7 +155,7 @@ LauncherMode {
 
   onOpened: {
     unloadTimer.stop();
-    // Read again now: a list fetched since the last read, or one released a minute after the last close.
+    // Read again now: a list linked since the last read, or one released a minute after the last close.
     if (root.stale && root.loaded) list.reload();
     root.stale = false;
     root.loaded = true;
@@ -237,12 +237,7 @@ LauncherMode {
     id: refresh
 
     name: "nixpkgs-index"
-    // Outside the shell's cgroup: jq holds the whole list a while, which the shell's memory limit has no room for.
-    command: ["systemd-run", "--user", "--scope", "--quiet", "nixpkgs-index", Quickshell.cachePath("nixpkgs.tsv")]
-    // Only an open with no list waits on it; at login the network may not be up yet.
-    quiet: !root.open || root.index.count > 0
-    // The channel's list is hundreds of megabytes on a slow line.
-    timeout: 0
+    command: ["nixpkgs-index", Quickshell.cachePath("nixpkgs.tsv")]
     onDone: output => {
       if (output.trim() !== "updated") return;
       if (root.open && root.index.count === 0 && root.parsing === null) list.reload();
