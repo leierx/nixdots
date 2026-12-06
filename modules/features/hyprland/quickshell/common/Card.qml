@@ -3,12 +3,16 @@ import QtQuick
 Rectangle {
   id: root
 
+  // Alone over the undimmed desktop (a notification banner, a tray menu): a brighter edge and a wider shadow.
+  property bool popup: false
+  // An on-screen display pill: flat on its own dark surface.
+  property bool osd: false
   property alias shadow: shade
 
-  radius: Theme.popoverRadius
-  color: Theme.popoverBg
+  radius: osd ? height / 2 : Theme.popoverRadius
+  color: osd ? Theme.osdBg : Theme.popoverBg
   border.width: 1
-  border.color: Theme.popoverBorder
+  border.color: osd ? Theme.osdBorder : popup ? Theme.popupBorder : Theme.popoverBorder
 
   // A step back first, a submenu shut say: true when it took one, so Escape closes the panel only once there is none.
   property var back: null
@@ -105,5 +109,8 @@ Rectangle {
 
   Shadow {
     id: shade
+
+    visible: !root.osd
+    spreadBy: root.popup ? 4 : 0
   }
 }

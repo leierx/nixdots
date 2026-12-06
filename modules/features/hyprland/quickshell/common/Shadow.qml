@@ -6,12 +6,12 @@ ShaderEffect {
   id: root
 
   property real spreadBy: 0
-  readonly property real blurAmount: 4
+  readonly property real blurAmount: 14
   readonly property real pad: 2 * blurAmount + 2 * spreadBy
   readonly property real parentRadius: (parent as Rectangle)?.radius ?? 0
 
   x: -pad * 0.5
-  y: -pad * 0.5 + 2
+  y: -pad * 0.5 + 4
   width: (parent?.width ?? 0) + pad
   height: (parent?.height ?? 0) + pad
   z: -1

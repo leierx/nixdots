@@ -20,8 +20,11 @@ nixpkgs#gnome-shell.src`, `#libadwaita.src`): `gs` is
 
 | You need | Use | Size, tokens |
 | --- | --- | --- |
-| Something that floats | `Card` | `popoverBg`, 1 px `popoverBorder`, the only shadow |
-| A panel of its own | `Overlay` + `Card`, through `Panels` | width in em (Panel sizes), height to content, capped at the screen |
+| A full-screen takeover | `Popover { backdrop: true }`, through `Panels` | `backdrop` (88 % black), fades over `popupTime` |
+| A centred modal panel | `Overlay` + `Card`, through `Panels` | `modalDim` (60 % black), width in em (Panel sizes), height to content, capped at the screen |
+| A popover off the bar | `Popover` + `Card`, through `Panels` | `popoverDim` (35 % black below the bar), `popoverBg`, 1 px `popoverBorder`, shadow |
+| A popup over the undimmed desktop | `Card { popup: true }` | `popoverBg`, 1 px `popupBorder`, wider shadow (`spreadBy: 4`) |
+| An on-screen display pill | `Card { osd: true }` | `osdBg`, 1 px `osdBorder`, pill radius, no shadow |
 | A row in a list or menu | `ListRow` | 36 px, radius 12, 16 px symbol in its own column |
 | An action | `Button` | 34 px, radius 8 or `pill`, bold |
 | An action that is only a symbol | `IconButton` | 36 px circle (28 `small`, 24 `tiny`), 16 px symbol, always a `tooltip` |
@@ -77,7 +80,8 @@ popover, so they hold on any surface.
 | `osdBg`, `osdBorder` | `#121217`, fg 2 % | gs `$osd_bg_color`, `$osd_outer_borders_color` | The OSD |
 | `tooltipBg`, `tooltipBorder` | black 90 %, fg 10 % | gs `%tooltip` | Tooltips |
 | `separator` | fg 10 % | gs `.popup-separator-menu-item` | Dividers |
-| `shadowColor` | black 20 % | gs `$shadow_color` | Card shadows |
+| `shadowColor` | black 55 % | **ours**: gs 20 % vanished on the darker desktop | Card shadows |
+| `popoverDim`, `modalDim`, `backdrop`, `idle` | black 35 %, 60 %, 88 %, `#000000` | **ours**: a popover dims what lies below the bar, a centred modal the screen (gs), the power menu deeper still | Popover dim; modal dim; power menu backdrop; the idle fade |
 | `accentBg`, `accentFg` | `#3584e4`, `#ffffff` | adw `--accent-bg-color` | The one accent (**ours**: no light blue anywhere) |
 | `accentHover`, `accentActive` | + 4 %, + 9 % lightness | gs `%default_button` | Accent under the pointer, pressed |
 | `destructiveBg`, `…Hover`, `…Active`, `destructive` | adw red, + 4 %, + 9 % | adw, as the accent's | What cannot be taken back; critical outlines |
@@ -95,7 +99,6 @@ popover, so they hold on any surface.
 | `scrollHandle` | fg 28 % | gs `StScrollBar` | A scroll bar |
 | `focusRing` | `accentBg` | **ours**: one accent, not gs `focus_ring()`'s lighter blue | The keyboard's 2 px ring |
 | `recording`, `bell`, `inUse`, `warning`, `success` | palette red, yellow, orange… | ours | Status glyphs |
-| `backdrop`, `idle` | black 88 %, `#000000` | ours | Power menu backdrop; the idle fade |
 | `skies` | gradients per sky | **ours**: colour on the weather card | Weather card: day, night, cloud, rain, snow, storm |
 | `cover()` | the cover's main hue at OKLab 0.40, chroma at most 0.12; accent 0.84 (hover 0.80, pressed 0.76), none for a grey cover | **ours**: colour on the media card, white text past 7:1 on any hue | Media card; its seek bar and play button |
 
@@ -199,9 +202,11 @@ to the census.
 - `ExpanderArrow`: MDI `chevron-down`, turned by `pointing`, never by hand:
   down→up expands in place, right→down opens a menu under it.
 - `Keycap`: adw `.keycap`.
-- `Card`: what floats, the only thing with a shadow: popover surface, 1 px edge,
-  gs 0 2 4 shadow (`shadow.spreadBy: 2` for a banner, `shadow.visible: false`
-  for the OSD, flat in gs).
+- `Card`: what floats, the only thing with a shadow: `popoverBg`, 1 px
+  `popoverBorder`, 0 4 14 shadow at 55 %; `popup: true` (alone over the
+  undimmed desktop: a banner, a tray menu) takes `popupBorder` and `spreadBy:
+  4`; `osd: true` (the OSD's pills) takes `osdBg`, `osdBorder`, a pill radius
+  and no shadow.
 - `EmptyState`: gs `.message-list-placeholder`, a dim symbol over title-3 in the
   middle of the room the list takes; the bell at 64 px (**ours**: gs 96). The
   center has the bell; the launcher no symbol (**ours**: its search already shows
@@ -222,7 +227,7 @@ to the census.
 | Bar | Distro logo (os-release's, `Machine`) at 22 px in a workspace's 26 px square, 3 px further from them than they are from each other (does nothing; **ours**: set apart, it reads as the machine's, not a workspace), workspaces (**ours**: numbered squares, occupied by colour alone, a mark would crowd 26 px), clock (a right click toggles Do Not Disturb; **ours**), tray, status button (at least three symbols wide, an easy target; ours) | Top, edge to edge, black | 32 px; items 26 px pills, regular weight, SemiBold workspace numbers | Fills over `panelButtonTime`, a workspace's number with its square; status symbols are laid from the right edge, a new one fading in as the others slide aside, a leaving one fading before they close up, over `popupTime` |
 | Tray (**ours**: GNOME has none) | Left of the status button, no fill (**ours**: one barely showed on the black bar), each icon hovered as a bar item: its first three icons in the order they came, then "+N" in the dim caption; under the pointer at the bar's right end, every icon, a strip the wheel scrolls sideways; lingers 600 ms; gone when empty | Bar | Three icons; at most 12 em expanded | Width eases over `popupTime`, growing leftwards |
 | Tray menu | gs popup menu, cascading | At the pointer, a pixel off (**ours**: as trays have always opened them, not a dropdown under the bar) | At least 15 em, at most 34 em and the screen, the rest eliding and scrolling; radius 20, 6 px padding | Opens at once; a row's height around it still counts as on it (**ours**: GTK waits for a click), a press there closing it; goes as the pointer passes that; keys hold it, and it lets the keyboard go to a window clicked elsewhere |
-| Popover off the bar (control centre, center) | A `Popover` + `Card` | `rise` below the bar, centred on its button, `rise` from screen edges | See Panel sizes | Fade + `rise` slide over `popupTime` |
+| Popover off the bar (control centre, center) | A `Popover` + `Card` over a 0.35 dim below the bar (**ours**: stands out over a dark window of its own colour) | `rise` below the bar, centred on its button, `rise` from screen edges | See Panel sizes | Fade + `rise` slide over `popupTime`, the dim fading with it |
 | Quick toggle | Pill, symbol, title, subtitle; a menu segment after a 1 px rule in the pill's own colour, lighter only hovered (**ours**: gs lightens it always) | Control centre grid | 48 px × 12 em | |
 | Toggle menu | Header (16 px symbol in a 32 px disc, title-4; **ours**: gs 24 in 42 and title-3 outweighed the rows in MDI's filled symbols), rows, separator, settings rows | Under the toggle row | Radius 24 on `cardBg` | The slot eases open as the menu fades in, and shut as it fades out, over `menuTime` (**ours**: gs grows, then fades, which read as two steps); another menu of the same row takes its place at once as the slot eases to its height (**ours**: a fade out and in blinked; two slots of one row slid past each other); another row's opens as this one shuts, so the card moves one way. Rows come and go by their height, then fade, and keep the order they came in while it is open (ours: a row clicked never sorts away from the pointer) |
 | Wi-Fi | With several cards, each card's networks under its name (gs: a section each); Connect to Hidden Network (eye-off, **ours**: gs leaves it to Settings) above Network Settings opens a row asking the name, then a password if it has one | Under the toggle row | As a toggle menu | As a toggle menu; the asking row grows as a network's does |
@@ -288,7 +293,10 @@ unpadded.
   no keyboard focus; panels open from global shortcuts).
 - The wheel steps a level or a row in notches (`WheelSteps`); a list scrolls as
   Qt's does, the center's easing each notch.
-- Only centred panels dim what is behind them.
+- Centred panels (`Overlay`) dim the screen at 60 %, bar popovers (`Popover`)
+  dim below the bar at 35 %, and the power menu (`Popover { backdrop: true }`)
+  at 88 %; un-dimmed popups (`Card { popup: true }`) take a brighter edge and a
+  wider shadow instead.
 - Every icon-only control has a tooltip.
 - A critical notification: a 1 px red edge on its own card or box, never its
   group's; a collapsed group leads with its critical lines, each after a red dot.

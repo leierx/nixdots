@@ -55,6 +55,7 @@ Popover {
   }
 
   name: "power"
+  backdrop: true
 
   WlrLayershell.namespace: "quickshell:power"
 
@@ -101,11 +102,10 @@ Popover {
     onTriggered: root.armed = ""
   }
 
-  Rectangle {
+  Item {
     id: backdrop
 
     anchors.fill: parent
-    color: Theme.backdrop
     opacity: root.shown
     focus: true
 

@@ -52,16 +52,6 @@
             gaps_in = 0;
           }
         ];
-        layer_rule = [
-          {
-            match.namespace = "^quickshell:launcher$";
-            dim_around = true;
-          }
-          {
-            match.namespace = "^quickshell:shortcuts$";
-            dim_around = true;
-          }
-        ];
       };
 
     };

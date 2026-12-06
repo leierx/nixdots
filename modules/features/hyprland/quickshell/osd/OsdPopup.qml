@@ -63,12 +63,9 @@ Scope {
     readonly property bool dim: root.level?.muted ?? false
     readonly property color tone: dim ? Theme.fgDim : Theme.fg
 
+    osd: true
     implicitWidth: row.implicitWidth + 36
     implicitHeight: 56
-    radius: height / 2
-    color: Theme.osdBg
-    border.color: Theme.osdBorder
-    shadow.visible: false
 
     // As wide for 5 as for 130, so the pill holds still while the number changes.
     TextMetrics {
@@ -137,12 +134,9 @@ Scope {
   }
 
   component Tag: Card {
+    osd: true
     implicitWidth: row.implicitWidth + 36
     implicitHeight: 56
-    radius: height / 2
-    color: Theme.osdBg
-    border.color: Theme.osdBorder
-    shadow.visible: false
 
     Row {
       id: row

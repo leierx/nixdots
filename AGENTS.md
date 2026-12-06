@@ -271,11 +271,18 @@ primitives live in `common/`.
   Closes when its screen leaves `Screens.real`.
 - **`Overlay` / `Popover` / `ClickAway`**: `Overlay` is a full-screen layer
   taking `Exclusive` keyboard focus only until focused, then `OnDemand` so
-  clicking a window on another monitor transfers focus and closes the panel.
-  `Popover` adds fade/slide and emits `hidden`. `ClickAway` sits at
-  `WlrLayer.Bottom` on every screen, masked unless a panel is open.
+  clicking a window on another monitor transfers focus and closes the panel; it
+  dims the screen at 60 % (`Theme.modalDim`) behind `card`. `Popover` adds
+  fade/slide, emits `hidden`, and dims below the bar at 35 %
+  (`Theme.popoverDim`, or the whole screen at 88 % `Theme.backdrop` when
+  `backdrop: true`). `ClickAway` sits at `WlrLayer.Bottom` on every screen,
+  masked unless a panel is open.
 - **`Card`**: keeps keyboard-focused items in view across nested `Flickable`s
   and steps through `ListView` delegates by index (creating off-screen rows).
+  Default `Card` (in an `Overlay` or `Popover`) uses `popoverBorder` and the
+  base shadow; `popup: true` (banners, tray menus over the undimmed desktop)
+  uses `popupBorder` + `spreadBy: 4`; `osd: true` uses `osdBg`/`osdBorder` with
+  no shadow.
 - **`Command` / `Deadline` / `Watcher` / `Detached` / `StateFile` / `Time` / `WheelSteps`**:
   - `Command`: `Process` with `Deadline` (default 10 s; 5 s shortcuts, 30 s
     curl, 120 s clipboard cache, 0 nixpkgs index); notifies on failure (or logs

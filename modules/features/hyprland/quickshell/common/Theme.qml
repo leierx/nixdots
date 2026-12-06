@@ -33,7 +33,9 @@ Singleton {
   readonly property color tooltipBg: Qt.rgba(0, 0, 0, 0.9)
   readonly property color tooltipBorder: overlay(0.1)
   readonly property color separator: overlay(0.1)
-  readonly property color shadowColor: Qt.rgba(0, 0, 0, 0.2)
+  readonly property color shadowColor: Qt.rgba(0, 0, 0, 0.55)
+  readonly property color popoverDim: Qt.rgba(0, 0, 0, 0.35)
+  readonly property color modalDim: Qt.rgba(0, 0, 0, 0.6)
   readonly property color keycapBg: overlay(0.1)
   readonly property color keycapShade: Colors.card_shade_color
 

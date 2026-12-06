@@ -273,6 +273,7 @@ PanelWindow {
         id: card
 
         required property int index
+        popup: true
         readonly property QsMenuHandle handle: index === 0 ? root.menu : parentCard?.entries.find(entry => entry.hasChildren && entry.text === root.path[index - 1]) ?? null
         // Bumped as rows are made, which itemAt() does not report.
         property int built: 0

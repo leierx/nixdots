@@ -43,12 +43,12 @@ Item {
   Card {
     id: card
 
+    popup: true
     width: root.width
     height: content.implicitHeight + 2 * Theme.padding
     radius: Theme.messageRadius
     color: hover.hovered ? Theme.bannerHoverBg : Theme.bannerBg
     border.color: root.entry.critical ? Theme.destructive : Theme.popupBorder
-    shadow.spreadBy: 2
 
     Behavior on color {
       ColorAnimation {

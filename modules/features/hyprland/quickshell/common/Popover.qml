@@ -5,10 +5,16 @@ import Quickshell.Wayland
 Overlay {
   id: root
 
+  // Full-screen takeover (the power menu) rather than a card dropping from the bar.
+  property bool backdrop: false
   readonly property bool open: Panels.active === name
   property real shown: 0
 
   signal hidden()
+
+  dimColor: backdrop ? Theme.backdrop : Theme.popoverDim
+  dimTop: backdrop || exclusionMode === ExclusionMode.Normal ? 0 : Theme.barHeight
+  dimOpacity: shown
 
   onOpenChanged: {
     (open ? closing : opening).stop();

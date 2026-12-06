@@ -8,6 +8,10 @@ PanelWindow {
   required property string name
   // A click anywhere but on it closes the panel.
   property Item card: null
+  // Centred panels dim the screen at 60 %; Popover softens it to 35 % below the bar, or 88 % for a full-screen backdrop.
+  property color dimColor: Theme.modalDim
+  property real dimTop: 0
+  property real dimOpacity: 1
 
   // Without a screen set, Hyprland opens it on the focused monitor.
   color: "transparent"
@@ -49,5 +53,15 @@ PanelWindow {
     onClicked: mouse => {
       if (!root.card?.contains(mapToItem(root.card, mouse.x, mouse.y))) Panels.close();
     }
+  }
+
+  Rectangle {
+    y: root.dimTop
+    width: parent.width
+    height: parent.height - y
+    z: -1
+    visible: root.card !== null || root.dimColor === Theme.backdrop
+    color: root.dimColor
+    opacity: root.dimOpacity
   }
 }
