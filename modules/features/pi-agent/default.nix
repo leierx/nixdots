@@ -121,6 +121,8 @@
 
           "${cfgDir}/skills/design-board".source = ./skills/design-board;
 
+          "${cfgDir}/skills/nixos-release-upgrade/SKILL.md".source = ./skills/nixos-release-upgrade/SKILL.md;
+
           "${cfgDir}/prompts/obvious.md".source = ./prompts/obvious.md;
 
           "${cfgDir}/claude-bridge.json".text = builtins.toJSON {
