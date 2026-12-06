@@ -313,11 +313,11 @@ fprintd, NetworkManager), so it needs the NixOS half.
   `mkForce`s `sessionPackages`) is `uwsm start -e -D Hyprland -- Hyprland`:
   the package's entries run start-hyprland, which restarts a crashed Hyprland
   in safe mode under the same services (so its missing-watchdog warning is
-  off), and `programs.uwsm.waylandCompositors` takes a path, which UWSM refuses
-  for the unreadable `cap_sys_nice` wrapper in `/run/wrappers/bin`. Hyprland
-  under systemd exports nothing itself, so a `hyprland.start` handler runs
-  `uwsm finalize`. XDG autostart's generator is masked, or UWSM would start
-  nm-applet and PikaBackup's monitor. A change here shows at the next login.
+  off). Hyprland under systemd exports nothing itself, so a `hyprland.start`
+  handler runs `uwsm finalize`. XDG autostart's generator is masked, or UWSM
+  would start nm-applet and PikaBackup's monitor. A change here shows at the
+  next login. Hyprland asks rtkit for realtime scheduling (the module enables
+  it; NixOS 26.11 dropped its `cap_sys_nice` wrapper).
 - **Monitors**: [hyprmoncfg](https://github.com/crmne/hyprmoncfg) (unstable,
   built against the pinned Hyprland). Profiles are declared only
   (`hyprmoncfg.profiles`, outputs by EDID, each its own VRR mode, workspace planning off) into one

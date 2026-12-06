@@ -16,8 +16,7 @@ in
         withUWSM = true;
       };
 
-      # The package's entries run start-hyprland, which restarts a crashed Hyprland under the same services, and
-      # `waylandCompositors` takes a path, which UWSM refuses for the unreadable cap_sys_nice wrapper: Hyprland from PATH.
+      # The package's entries run start-hyprland, which restarts a crashed Hyprland under the same services
       services.displayManager.sessionPackages = lib.mkForce [
         (pkgs.writeTextFile {
           name = "hyprland-session";
