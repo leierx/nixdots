@@ -22,7 +22,7 @@ root: {
         config.render.direct_scanout = 2;
         window_rule = [
           {
-            match.class = "^(discord-canary)$";
+            match.class = "^(discord)$";
             monitor = "DP-2";
           }
         ];
@@ -30,7 +30,7 @@ root: {
           {
             _args = [
               "hyprland.start"
-              (lib.generators.mkLuaInline ''function() hl.exec_cmd("${lib.getExe pkgs.discord-canary}") end'')
+              (lib.generators.mkLuaInline ''function() hl.exec_cmd("${lib.getExe pkgs.discord}") end'')
             ];
           }
           {

@@ -68,7 +68,7 @@ root: {
         spotify
         pwvucontrol
         obsidian
-        discord-canary
+        discord
         celluloid
         loupe
         papers
