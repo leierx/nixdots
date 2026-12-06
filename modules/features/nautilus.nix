@@ -1,25 +1,18 @@
 {
   flake.modules.nixos.nautilus =
     { pkgs, ... }:
-    let
-      # GNOME 51: Sushi on GTK4 attaches to Nautilus and floats by itself; back to pkgs and services.gnome.{sushi,localsearch} once NixOS 26.11 is out
-      inherit (pkgs.unstable) nautilus sushi localsearch;
-    in
     {
-      environment.systemPackages = [
+      environment.systemPackages = with pkgs; [
         nautilus
-        sushi
-        localsearch
         # GNOME's own thumbnailers; Papers brings the PDF one
-        pkgs.glycin-thumbnailer
-        pkgs.gst-thumbnailers
-        pkgs.gnome-epub-thumbnailer
+        glycin-thumbnailer
+        gst-thumbnailers
+        gnome-epub-thumbnailer
       ];
-      services.dbus.packages = [
-        sushi
-        localsearch
-      ];
-      systemd.packages = [ localsearch ];
+      services.gnome = {
+        sushi.enable = true;
+        localsearch.enable = true;
+      };
       # the indexer runs only where XDG_SESSION_CLASS reached the user manager, as gnome-session does
       systemd.user.services.localsearch-3.unitConfig.ConditionEnvironment = "";
       services.gvfs.enable = true;
@@ -28,7 +21,7 @@
 
       # file dialogs are Nautilus too; everything else stays Hyprland's portal and GTK's
       xdg.portal = {
-        extraPortals = [ pkgs.unstable.xdg-desktop-portal-gnome ];
+        extraPortals = [ pkgs.xdg-desktop-portal-gnome ];
         config.hyprland = {
           default = [
             "hyprland"
