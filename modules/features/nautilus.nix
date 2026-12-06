@@ -39,19 +39,33 @@
       };
     };
 
-  flake.modules.homeManager.nautilus = {
-    dconf.settings."org/gnome/nautilus/preferences" = {
-      show-create-link = true;
-      show-delete-permanently = true;
-    };
+  flake.modules.homeManager.nautilus =
+    { pkgs, lib, ... }:
+    {
+      xdg.dataFile."nautilus/scripts/Copy Path".source = lib.getExe (
+        pkgs.writeShellApplication {
+          name = "nautilus-copy-path";
+          runtimeInputs = [ pkgs.wl-clipboard ];
+          text = ''
+            paths=''${NAUTILUS_SCRIPT_SELECTED_FILE_PATHS%$'\n'}
+            [[ -n $paths ]] || exit 1
+            printf '%s' "$paths" | wl-copy
+          '';
+        }
+      );
 
-    # the keys stay with Nautilus, whose selection Sushi follows and whose Space closes it; it asks for focus on each file
-    wayland.windowManager.hyprland.settings.window_rule = [
-      {
-        match.class = "^org\\.gnome\\.NautilusPreviewer$";
-        no_initial_focus = true;
-        focus_on_activate = false;
-      }
-    ];
-  };
+      dconf.settings."org/gnome/nautilus/preferences" = {
+        show-create-link = true;
+        show-delete-permanently = true;
+      };
+
+      # the keys stay with Nautilus, whose selection Sushi follows and whose Space closes it; it asks for focus on each file
+      wayland.windowManager.hyprland.settings.window_rule = [
+        {
+          match.class = "^org\\.gnome\\.NautilusPreviewer$";
+          no_initial_focus = true;
+          focus_on_activate = false;
+        }
+      ];
+    };
 }
