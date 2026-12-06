@@ -73,7 +73,8 @@ individual features by name, as my mac's configuration does:
 
 Features pin their dependencies to this flake's inputs (hyprland, disko,
 nixpkgs-unstable). The home-manager half of `hyprland` reads `osConfig` and
-therefore needs the NixOS half (`modules.nixos.hyprland`).
+therefore needs the NixOS half (`modules.nixos.hyprland`). The aspects target
+home-manager 26.11; `pi-agent` needs it for `programs.pi-coding-agent`.
 
 Shared values such as my colours (`palettes`) are read from this flake's own
 configuration, so an imported aspect brings them along. Anything else is an

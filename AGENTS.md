@@ -170,17 +170,17 @@ take `root@{ inputs, lib, ... }:` and read `root.config.<option>`.
 | `librewolf.nix` | HM | `librewolf` | `programs.librewolf`, profile `default`: extensions force-installed from AMO's latest by policy (uBlock Origin, its "My filters" overwritten from the policy's `3rdparty` storage, Bitwarden, SponsorBlock, 4chan X, Pokemon Showdown Type Helper, the theme Dark Theme Extra Dark), Startpage, cookies kept on close and Widevine allowed (LibreWolf turns both off); resistFingerprinting and the memory-only cache stay |
 | `locale.nix` | nixos | `locale` | `no`/`nodeadkeys`, `en_DK.UTF-8`, Europe/Oslo, timesyncd; hyprland reads xkb via `osConfig` |
 | `moonshine/` | nixos | `moonshine` | below |
-| `nautilus.nix` | nixos, HM | `nautilus` | Nautilus, Sushi (Space) and LocalSearch (full-text search; its `ConditionEnvironment=XDG_SESSION_CLASS=user` reset, as only gnome-session imports it): GNOME 51's Sushi is GTK4, which attaches to Nautilus over xdg-foreign v2 and floats by itself (50's GTK3 wants v1, which Hyprland lacks); the GNOME module's thumbnailers (glycin, GStreamer, EPUB; PDF from desktop-apps' Papers); gvfs; `inode/directory`; xdg-desktop-portal-gnome for FileChooser alone, so GTK4's file dialogs are Nautilus (floating over a parent, tiled without one). HM: Create Link and Delete Permanently in its menus, Scripts → Copy Path (the selection's paths to the clipboard, one per line); Sushi never takes the focus, not even as it asks on each file, so Nautilus' keys move it and Space closes it |
+| `nautilus.nix` | nixos, HM | `nautilus` | Nautilus, Sushi (Space) and LocalSearch (full-text search; its `ConditionEnvironment=XDG_SESSION_CLASS=user` reset, as only gnome-session imports it) through `services.gnome.{sushi,localsearch}`: GNOME 51's Sushi is GTK4, which attaches to Nautilus over xdg-foreign v2 and floats by itself (50's GTK3 wants v1, which Hyprland lacks); the GNOME module's thumbnailers (glycin, GStreamer, EPUB; PDF from desktop-apps' Papers); gvfs; `inode/directory`; xdg-desktop-portal-gnome for FileChooser alone, so GTK4's file dialogs are Nautilus (floating over a parent, tiled without one). HM: Create Link and Delete Permanently in its menus, Scripts → Copy Path (the selection's paths to the clipboard, one per line); Sushi never takes the focus, not even as it asks on each file, so Nautilus' keys move it and Space closes it |
 | `neovim/` | nixos, HM | `neovim` (+ HM `neovim.outOfStorePath`) | below |
-| `network.nix` | nixos | `network` | resolved with DNS-over-TLS to Quad9, no plaintext fallback; NetworkManager (stable MACs, wifi powersave off, no auto wired profile; connectivity checked against Arch's plaintext `nm-check.txt`, without which no captive portal is ever reported); nftables; no ping; rp-filter `loose` (WireGuard full tunnels) |
+| `network.nix` | nixos | `network` | resolved with DNS-over-TLS to Quad9, no plaintext fallback; NetworkManager (stable MACs, wifi powersave off, no auto wired profile; connectivity checked against Arch's plaintext `nm-check.txt`, without which no captive portal is ever reported); nftables; no ping |
 | `nix.nix` | nixos | `nix` | weekly GC, and one under 10 GiB free up to 50; store optimised daily (`nix.optimise`, not on every write); daemon at batch CPU and idle IO; 256 MiB download buffer; `@wheel` trusted; flakes, cache, no global registry; `nixpkgs` registry/`NIX_PATH` from `nixpkgs.flake.source` |
 | `nix-index.nix` | HM | `nix-index` | small prebuilt DB + wrapped comma |
-| `nixpkgs.nix` | nixos | `nixpkgs`, `unstable-nixpkgs` | `allowUnfree`; overlay `pkgs.unstable`. Prefer default `pkgs` unless a package needs unstable |
+| `nixpkgs.nix` | nixos | `nixpkgs`, `unstable-nixpkgs` | `allowUnfree`; overlay `pkgs.unstable`. Prefer default `pkgs` unless a package needs unstable (today pi-coding-agent and claude-code, `pi-agent/`) |
 | `oomd.nix` | nixos | `oomd` | systemd-oomd on the root and user slices (Fedora's), so a runaway is killed before the machine thrashes |
 | `packages.nix` | nixos | `packages` | jq, fzf, fastfetch, tree; NixOS' `defaultPackages` (perl, rsync, strace) off |
 | `pi-agent/` | HM | `pi-agent` (imports `programs.pi-coding-agent`) | below |
 | `plymouth.nix` | nixos | `plymouth` | plymouth + quiet boot |
-| `podman.nix` | nixos | `podman` | docker compat, DNS in its networks (the module opens 53 on `podman*`) |
+| `podman.nix` | nixos | `podman` | docker compat, DNS in its networks (the module opens 53 on `podman*`), short image names outside the shortnames list searched on Docker Hub, then Quay |
 | `sound.nix` | nixos | `sound` | pipewire + rtkit |
 | `ssh.nix` | HM | `ssh` | the ssh client (no HM default block), ssh-agent (systemd on Linux, launchd on macOS), keys added on first use, `git@github.com`; `homelab` imports it |
 | `tmux/` | HM | `tmux` | below |
@@ -214,9 +214,11 @@ macOS, as Terminal.app ignores OSC 52), `prefix e` opens
 scrollback in nvim (only with `programs.neovim`), grey pane borders without
 titles (the focused pane's at the bar's right, a blue rule under the bar),
 unfocused panes dimmed 30 % (`dim=`, over the palette as `pane-colours`), rounded
-popups, bells from background windows marked (pi rings one), `prefix o` jumps
-to one. resurrect + continuum load last via `run-shell` (HM `plugins` load
-before `extraConfig`). A post-save-layout hook saves each pi pane as
+popups, tmux 3.8's theme kept off what the config does not style (popup fill,
+empty window space, tree and display-panes borders, marks), bells from
+background windows marked (pi rings one), `prefix o` jumps to one.
+resurrect + continuum load last via `run-shell` (HM `plugins` load before
+`extraConfig`). A post-save-layout hook saves each pi pane as
 `pi --session <@pi_session>`, so panes sharing a directory keep their own
 session.
 
