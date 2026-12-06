@@ -359,10 +359,6 @@ fprintd, NetworkManager), so it needs the NixOS half.
   and the power menu lock at once. A fade whose lock or cancel never comes
   (hypridle restarted mid-fade) lifts 10 s after it ends, and a hold whose
   lock never comes (the lock command killed after `hold`) 10 s after it.
-- **hypridle is `pkgs.unstable.hypridle`** (0.1.8): 0.1.7's single inhibit counter
-  loses logind's idle inhibitor to a stray ScreenSaver `UnInhibit` and an app
-  disconnect, so Caffeine stopped keeping the lock off. Drop the pin when
-  nixpkgs moves to 26.11.
 - **Screenshots**: one `writeShellApplication` (`scripts/freeze-region.sh`),
   the screen frozen while slurp selects. `copy` (SUPER+Q, the control
   centre) puts the region on the clipboard, silently; `edit` (SUPER+SHIFT+Q)
