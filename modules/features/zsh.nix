@@ -10,8 +10,8 @@
       programs.fzf = {
         enable = true;
         defaultCommand = "${fd} --type f";
-        fileWidgetCommand = "${fd} --type f";
-        changeDirWidgetCommand = "${fd} --type d";
+        fileWidget.command = "${fd} --type f";
+        changeDirWidget.command = "${fd} --type d";
       };
 
       programs.zsh = {
