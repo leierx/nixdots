@@ -314,8 +314,8 @@ fprintd, NetworkManager), so it needs the NixOS half.
   off). Hyprland under systemd exports nothing itself, so a `hyprland.start`
   handler runs `uwsm finalize`. XDG autostart's generator is masked, or UWSM
   would start nm-applet and PikaBackup's monitor. A change here shows at the
-  next login. Hyprland asks rtkit for realtime scheduling (the module enables
-  it; NixOS 26.11 dropped its `cap_sys_nice` wrapper).
+  next login. Hyprland gets realtime scheduling from rtkit, which
+  `programs.hyprland` enables.
 - **Monitors**: [hyprmoncfg](https://github.com/crmne/hyprmoncfg) (built
   against the pinned Hyprland). Profiles are declared only
   (`hyprmoncfg.profiles`, outputs by EDID, each its own VRR mode, workspace planning off) into one

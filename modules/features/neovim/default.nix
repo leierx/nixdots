@@ -52,7 +52,7 @@
               vscode-langservers-extracted
               yaml-language-server
               tofu-ls
-              # qmlls, qmlformat: the Qt Quickshell runs on
+              # qmlls, qmlformat: the Qt Quickshell runs on, where there is one
               qt6.qtdeclarative
               gopls
               # gopls' root_dir runs `go env`
