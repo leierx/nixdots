@@ -576,11 +576,11 @@ qst stays '.panel == "controls:DP-1" and .volume.percent == 40' 0.6
 qst case "words of garbage and slips typed as fast as keys go keep the launcher answering, and the last slip finds its app"
 qst key super+d
 qst wait '.panel == "apps"'
-for word in qwxz zzzzzzzz fxfxfxfx aaaa firfeox thunderbrd gimpp fierfox; do
+for word in qwxz zzzzzzzz fxfxfxfx aaaa librewlf thunderbrd gimpp liberwolf; do
   qst key ctrl+a BackSpace
   qst type "$word"
 done
-qst wait '.field == "fierfox" and (.results | index("Firefox")) != null'
+qst wait '.field == "liberwolf" and (.results | index("LibreWolf")) != null'
 qst stays '.panel == "apps"' 0.5
 
 qst case "Clear hammered while notifications keep arriving and the center closes and opens: every card ends in place or gone, and a last Clear takes all"

@@ -43,14 +43,14 @@ qst wait '.panel == ""'
 qst case "a word with one letter wrong, missing, extra or swapped still finds the app, below what matches as typed"
 qst key super+d
 qst wait '.panel == "apps"'
-for typo in firfeox firefx fierfox fireffox; do
+for typo in lbrewolf librewlf liberwolf libreewolf; do
   qst key ctrl+a BackSpace
   qst type "$typo"
-  qst wait ".field == \"$typo\" and (.results | index(\"Firefox\")) != null"
+  qst wait ".field == \"$typo\" and (.results | index(\"LibreWolf\")) != null"
 done
 qst key ctrl+a BackSpace
-qst type fire
-qst wait '.field == "fire" and .results[0] == "Firefox"'
+qst type libre
+qst wait '.field == "libre" and .results[0] == "LibreWolf"'
 
 qst case "nixpkgs searches the package list by name first, a narrower query within the last, and Return runs the best match"
 export QS_TEST_MONITORS="DP-1:1920x1080:1"
@@ -205,12 +205,12 @@ qst expect --may 'DelegateModel::cancel: index out range'
 # Logged, not started: a real app in the session would only cost the case its time.
 : > "$QS_TEST_DIR/no-launch"
 qst key super+d
-qst type firefox
-qst wait '.results[0] == "Firefox"'
+qst type librewolf
+qst wait '.results[0] == "LibreWolf"'
 qst key Return Return
 qst wait '.panel == ""'
 qst stays '.panel == ""' 0.5
-[ "$(qst actions | grep -c '^systemd-run .*firefox')" = 1 ] || { qst actions; echo "two Returns launched it twice"; exit 1; }
+[ "$(qst actions | grep -c '^systemd-run .*librewolf')" = 1 ] || { qst actions; echo "two Returns launched it twice"; exit 1; }
 qst key super+n
 qst wait '.panel == "nixpkgs"'
 qst type fire
@@ -233,9 +233,9 @@ now=$(($(date +%s) / week))
 echo "{\"ranks\":{\"gone.desktop\":$((now - 60)),\"nixpkgs:gone\":$((now - 60)),\"kept.desktop\":$((now - 2))}}" > "$state/launcher.json"
 qst restart > /dev/null
 qst key super+d
-qst type firefox
-qst wait '.results[0] == "Firefox"'
+qst type librewolf
+qst wait '.results[0] == "LibreWolf"'
 qst key Return
 qst wait '.panel == ""'
-for _ in $(seq 50); do jq -e '.ranks | keys | any(test("firefox"))' "$state/launcher.json" > /dev/null 2>&1 && break; qst stays true 0.1; done
-jq -e '.ranks | keys | length == 2 and any(test("firefox")) and index("kept.desktop") != null' "$state/launcher.json" > /dev/null || { cat "$state/launcher.json"; echo "the ranks are not the launch and the recent one"; exit 1; }
+for _ in $(seq 50); do jq -e '.ranks | keys | any(test("librewolf"))' "$state/launcher.json" > /dev/null 2>&1 && break; qst stays true 0.1; done
+jq -e '.ranks | keys | length == 2 and any(test("librewolf")) and index("kept.desktop") != null' "$state/launcher.json" > /dev/null || { cat "$state/launcher.json"; echo "the ranks are not the launch and the recent one"; exit 1; }

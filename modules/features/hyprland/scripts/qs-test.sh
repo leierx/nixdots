@@ -350,7 +350,6 @@ start_qs() {
   kill "$tailer" 2> /dev/null || true
   exec 3<&-
   grep -q 'Configuration Loaded' "$T/qs.log" || { problems; die "the shell did not load, see qs-test log"; }
-  [ -e "$T/ipc-checked" ] || { ipc_targets; : > "$T/ipc-checked"; }
   rm -f "$T/killed"
   problems
 }
@@ -1532,6 +1531,7 @@ shell_up() {
   fi
   # None on Hyprland's FALLBACK, the only screen while no monitor is on.
   wait_kind=reset:bar wait_for "(.screens | map(select(.name != \"FALLBACK\")) | length) as \$real | \$real == ($("$HC" monitors -j | jq 'map(select(.name != "FALLBACK")) | length')) and (.layers | map(select(endswith(\" quickshell:bar\"))) | length) == \$real" 10
+  [ -e "$T/ipc-checked" ] || { ipc_targets; : > "$T/ipc-checked"; problems; }
 }
 
 
