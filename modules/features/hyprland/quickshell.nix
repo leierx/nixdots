@@ -217,8 +217,7 @@ in
 
       programs.quickshell = {
         enable = true;
-        # 0.3.1 fixed crashes on freed objects in a ScriptModel, which the notification lists hold
-        package = patched pkgs.unstable.quickshell;
+        package = patched pkgs.quickshell;
         configs.shell = shell;
         activeConfig = "shell";
         systemd.enable = true;
@@ -295,19 +294,17 @@ in
     {
       pkgs,
       lib,
-      inputs,
       system,
       ...
     }:
     let
-      # the session's own quickshell (pkgs.unstable on the hosts) and the Qt it was built with
-      unstable = inputs.nixpkgs-unstable.legacyPackages.${system};
-      quickshell = patched unstable.quickshell;
+      # the session's own quickshell and the Qt it was built with
+      quickshell = patched pkgs.quickshell;
       # libfaketime deadlocks in jemalloc's start, so the shell `qst clock` moves runs on the system's malloc
       fakeableQuickshell = quickshell.overrideAttrs (old: {
         cmakeFlags = (old.cmakeFlags or [ ]) ++ [ (lib.cmakeBool "USE_JEMALLOC" false) ];
       });
-      inherit (unstable.qt6) qtdeclarative;
+      inherit (pkgs.qt6) qtdeclarative;
       inherit (helpers pkgs) cameraUsers backlightWatch;
 
       qsDesignLint = pkgs.writeShellApplication {
@@ -383,9 +380,9 @@ in
         pkgs.writeShellScriptBin "qs-tray" ''
           export QT_PLUGIN_PATH=${
             lib.concatMapStringsSep ":" (qt: "${qt}/lib/qt-6/plugins") [
-              unstable.qt6.qtbase
-              unstable.qt6.qtwayland
-              unstable.qt6.qtsvg
+              pkgs.qt6.qtbase
+              pkgs.qt6.qtwayland
+              pkgs.qt6.qtsvg
             ]
           }
           export QML_IMPORT_PATH=${qtdeclarative}/lib/qt-6/qml
@@ -474,7 +471,7 @@ in
           mkdir -p quickshell/${dirOf script} tests
           cp ${./quickshell + "/${script}"} quickshell/${script}
           cp ${./tests + "/${test}"} tests/${test}
-          XDG_CACHE_HOME=$TMPDIR QT_QPA_PLATFORM=offscreen QT_PLUGIN_PATH=${unstable.qt6.qtbase}/lib/qt-6/plugins \
+          XDG_CACHE_HOME=$TMPDIR QT_QPA_PLATFORM=offscreen QT_PLUGIN_PATH=${pkgs.qt6.qtbase}/lib/qt-6/plugins \
             QML_IMPORT_PATH=${qtdeclarative}/lib/qt-6/qml \
             ${qtdeclarative}/bin/qmltestrunner -input tests/${test}
           touch "$out"

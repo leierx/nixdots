@@ -372,8 +372,7 @@ fprintd, NetworkManager), so it needs the NixOS half.
 
 ## The Quickshell shell (`hyprland/quickshell/`)
 
-[Quickshell](https://quickshell.org) 0.3.2 from `pkgs.unstable` (0.3.1 fixed
-crashes on freed objects in a `ScriptModel`), patched until upstream has the
+[Quickshell](https://quickshell.org) 0.3.2, patched until upstream has the
 fixes: `quickshell-image-data.patch` drops an `image-data` hint whose sizes
 outrun its bytes (read past its end, any client could crash the shell) and
 honours the client's rowstride; `quickshell-crash-relaunch.patch` has a crash's

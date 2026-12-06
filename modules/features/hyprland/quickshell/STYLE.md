@@ -10,7 +10,7 @@ Every rule is tagged: `gs` (gnome-shell), `adw` (libadwaita), or **ours**
 with why. **ours** is the user's call; never trade it back for GNOME's value.
 
 Sources, from the 51 tarballs (`nix build --inputs-from .
-nixpkgs-unstable#gnome-shell.src`, `#libadwaita.src`): `gs` is
+nixpkgs#gnome-shell.src`, `#libadwaita.src`): `gs` is
 `data/theme/gnome-shell-sass/` (checked against `gnome-shell-dark.css`) and
 `js/ui/*.js` for motion; `adw` is `src/stylesheet/`. St's `st-mix()` is Sass
 `mix()`, `st-lighten()` adds HSL lightness. 1 em = the 11 pt body = 14.67 px;
