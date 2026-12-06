@@ -708,9 +708,11 @@ qst case "services holding their names and answering nothing leave the shell ans
 qst network stop
 qst bluetooth stop
 qst upower stop
+qst logind stop
 qst hole org.freedesktop.NetworkManager system
 qst hole org.bluez system
 qst hole org.freedesktop.UPower system
+qst hole org.freedesktop.login1 system
 qst hole org.mpris.MediaPlayer2.ghost
 qst restart > /dev/null
 qst ipc panels open controls:DP-1 > /dev/null
@@ -719,6 +721,10 @@ qst stays '.panel == "controls:DP-1"' 3
 qst ipc panels open center > /dev/null
 qst wait '.panel == "center:DP-1"'
 qst stays '.panel == "center:DP-1"' 1
+qst ipc panels open power > /dev/null
+qst wait '.panel == "power"'
+qst ipc panels close > /dev/null
+qst wait '.panel == ""'
 
 qst case "services killed mid-call: NetworkManager as a password goes in and a VPN comes up, BlueZ as a device connects; the shell answers, nothing stays connecting, and each comes back once, whole"
 # Said only if the reply's error lands before the device is dropped with the service.

@@ -194,5 +194,9 @@ QtObject {
       root.copies = copies;
       root.copy();
     }
+
+    property Deadline deadline: Deadline {
+      process: copier
+    }
   }
 }

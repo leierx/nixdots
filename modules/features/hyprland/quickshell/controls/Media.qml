@@ -238,6 +238,10 @@ Singleton {
     }
   }
 
+  Deadline {
+    process: copy
+  }
+
   ColorQuantizer {
     id: quantizer
 

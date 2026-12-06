@@ -3,6 +3,7 @@
 ## Potential feature requests
 
 - Quickshell: no BlueZ agent, so PIN and passkey pairing goes to bluetui. Requested in #417 (open); outfoxxed closed #138 (Jul 2025) for an implementation of their own, not landed by master `9b0f339`. A comment on #417 asking after it drafted, not sent.
+- Quickshell: `Process` has no timeout of its own, so every one-shot `Process` that is not a `Command` needs a `Deadline` beside it (`common/Deadline.qml`, checked by `qs-design-lint`).
 
 ## Upstream
 

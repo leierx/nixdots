@@ -437,6 +437,11 @@ Singleton {
         if (!op.exitReported) root.finished(modelData.key, modelData.uuid, modelData.action, modelData.secret !== "", false, `${op.command[0]} could not be started`);
         op.exitReported = false;
       }
+
+      property Deadline deadline: Deadline {
+        process: op
+        interval: 35000
+      }
     }
   }
 

@@ -19,11 +19,18 @@ Scope {
 
   // logind knows whether the firmware takes a reboot into its setup; a UEFI directory alone does not.
   Process {
+    id: check
+
     running: true
     command: ["busctl", "call", "org.freedesktop.login1", "/org/freedesktop/login1", "org.freedesktop.login1.Manager", "CanRebootToFirmwareSetup"]
     stdout: StdioCollector {
       onStreamFinished: root.firmware = /"(yes|challenge)"/.test(text)
     }
+  }
+
+  Deadline {
+    process: check
+    interval: 5000
   }
 
   // Out here, as the menu goes with its panel while the command still runs.
