@@ -20,10 +20,6 @@
             };
             float = true;
             center = true;
-            size = [
-              900
-              700
-            ];
           }
           {
             match.class = ".*";
