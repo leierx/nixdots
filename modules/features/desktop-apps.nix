@@ -64,6 +64,8 @@ root: {
       imports = [ root.config.flake.modules.homeManager.librewolf ];
 
       home.packages = with pkgs; [
+        # Electron's shell.trashItem spawns gio trash
+        glib
         mousepad
         spotify
         pwvucontrol
