@@ -16,10 +16,14 @@
           {
             match = {
               initial_class = "^md\\.obsidian\\.Obsidian$";
-              initial_title = "^Settings - ";
+              initial_title = "^Settings - .*$";
             };
             float = true;
             center = true;
+            size = [
+              900
+              700
+            ];
           }
           {
             match.class = ".*";
