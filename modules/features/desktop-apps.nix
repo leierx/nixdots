@@ -67,7 +67,26 @@ root: {
         mousepad
         spotify
         pwvucontrol
-        obsidian
+        # Electron 45 fetches worker scripts with details.frame undefined and details.initiatorOrigin set
+        (obsidian.overrideAttrs (old: {
+          preInstall = (old.preInstall or "") + ''
+            asar extract resources/obsidian.asar obsidian-src
+            substituteInPlace obsidian-src/main.js \
+              --replace-fail \
+                'let{frame:d,url:g}=i,C=d.origin,T=!0;C+"/"===he&&(T=!1),C==="null"&&d===d.top' \
+                'let{frame:d,url:g}=i,C=d?.origin??i.initiatorOrigin,T=!0;C+"/"===he&&(T=!1),C==="null"&&d&&d===d.top'
+            asar pack obsidian-src resources/obsidian.asar
+            rm -r obsidian-src
+
+            asar extract resources/app.asar app-src
+            substituteInPlace app-src/main.js \
+              --replace-fail \
+                'isV2MoreRecent(appVersion, version) || appVersion === version' \
+                'isV2MoreRecent(appVersion, version)'
+            asar pack app-src resources/app.asar
+            rm -r app-src
+          '';
+        }))
         discord
         celluloid
         loupe

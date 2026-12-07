@@ -14,6 +14,14 @@
             ];
           }
           {
+            match = {
+              initial_class = "^md\\.obsidian\\.Obsidian$";
+              initial_title = "^Settings - ";
+            };
+            float = true;
+            center = true;
+          }
+          {
             match.class = ".*";
             suppress_event = "maximize";
           }
