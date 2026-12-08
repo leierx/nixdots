@@ -1,0 +1,29 @@
+diff -ru a/src/services/status_notifier/item.cpp b/src/services/status_notifier/item.cpp
+--- a/src/services/status_notifier/item.cpp
++++ b/src/services/status_notifier/item.cpp
+@@ -62,19 +62,19 @@
+ 	});
+ 
+ 	QObject::connect(this->item, &DBusStatusNotifierItem::NewIcon, this, [this]() {
+-		this->pIconName.requestUpdate();
+-		this->pIconPixmaps.requestUpdate();
++		if (this->pIconName.exists()) this->pIconName.requestUpdate();
++		if (this->pIconPixmaps.exists()) this->pIconPixmaps.requestUpdate();
+ 		if (this->pIconThemePath.exists()) this->pIconThemePath.requestUpdate();
+ 	});
+ 
+ 	QObject::connect(this->item, &DBusStatusNotifierItem::NewOverlayIcon, this, [this]() {
+-		this->pOverlayIconName.requestUpdate();
+-		this->pOverlayIconPixmaps.requestUpdate();
++		if (this->pOverlayIconName.exists()) this->pOverlayIconName.requestUpdate();
++		if (this->pOverlayIconPixmaps.exists()) this->pOverlayIconPixmaps.requestUpdate();
+ 		if (this->pIconThemePath.exists()) this->pIconThemePath.requestUpdate();
+ 	});
+ 
+ 	QObject::connect(this->item, &DBusStatusNotifierItem::NewAttentionIcon, this, [this]() {
+-		this->pAttentionIconName.requestUpdate();
+-		this->pAttentionIconPixmaps.requestUpdate();
++		if (this->pAttentionIconName.exists()) this->pAttentionIconName.requestUpdate();
++		if (this->pAttentionIconPixmaps.exists()) this->pAttentionIconPixmaps.requestUpdate();
+ 		if (this->pIconThemePath.exists()) this->pIconThemePath.requestUpdate();
+ 	});

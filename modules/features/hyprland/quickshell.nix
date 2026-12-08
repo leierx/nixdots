@@ -21,7 +21,8 @@ let
   # the shell; a crash's relaunch and its reporter raced on one file offset, so the relaunch sometimes found no config;
   # NetworkManager starting again registered each device twice, and BlueZ gone left its adapter and devices behind;
   # a FileView save whose atomic commit failed (a full disk) reported success; a ColorQuantizer given a new image or
-  # destroyed mid-run held the GUI thread until every pooled job had finished
+  # destroyed mid-run held the GUI thread until every pooled job had finished; StatusNotifierItem requested absent
+  # optional icon properties on every NewIcon signal, flooding logs on pixmap-only clients
   patched =
     quickshell:
     quickshell.overrideAttrs (old: {
@@ -31,6 +32,7 @@ let
         ./patches/quickshell-service-restart.patch
         ./patches/quickshell-fileview-commit.patch
         ./patches/quickshell-colorquant-cancel.patch
+        ./patches/quickshell-sni-optional-props.patch
       ];
     });
 in

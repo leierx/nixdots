@@ -248,7 +248,7 @@ package, xkb, fprintd, NetworkManager), so it needs the NixOS half.
 
 ## The Quickshell shell (`hyprland/quickshell/`)
 
-[Quickshell](https://quickshell.org) 0.3.2 with five patches in `patches/` (see
+[Quickshell](https://quickshell.org) 0.3.2 with six patches in `patches/` (see
 `TODO.md` `## Upstream`). `quickshell.service` restarts on `X-Restart-Triggers`,
 1 s after a crash (`StartLimitIntervalSec=0`, `MemoryMax=2G`,
 `MemorySwapMax=0`, `QS_PIPEWIRE_IMMEDIATE_RECONNECT=1`, `QT_SCALE_FACTOR` from
