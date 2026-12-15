@@ -64,6 +64,9 @@
             # LibreWolf clears cookies and site data on every close
             "privacy.sanitize.sanitizeOnShutdown" = false;
 
+            # RFP's 100 ms timer clamp triggers an infinite loop in claude.ai's streaming poll
+            "privacy.resistFingerprinting.exemptedDomains" = "claude.ai,*.claude.ai";
+
             "media.gmp-manager.updateEnabled" = true;
             "media.gmp-widevinecdm.enabled" = true;
             "permissions.default.media-key-system-access" = 1;
