@@ -21,7 +21,6 @@ root: {
           config.window_close_confirmation = "NeverPrompt"
           config.mux_enable_ssh_agent = false
           config.alternate_buffer_wheel_scroll_speed = 1
-          config.enable_kitty_graphics = false
 
           config.enable_tab_bar = false
           config.adjust_window_size_when_changing_font_size = false
