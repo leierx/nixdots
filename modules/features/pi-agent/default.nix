@@ -109,6 +109,7 @@
           };
 
           "${cfgDir}/extensions/bell.ts".source = ./extensions/bell.ts;
+          "${cfgDir}/extensions/copilot-body-limit.ts".source = ./extensions/copilot-body-limit.ts;
         }
         (lib.mkIf config.programs.tmux.enable {
           "${cfgDir}/extensions/tmux-session.ts".source = pkgs.replaceVars ./extensions/tmux-session.ts {
