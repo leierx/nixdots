@@ -8,6 +8,7 @@ root: {
     }:
     {
       imports = with root.config.flake.modules.homeManager; [
+        android
         homelab
         nix-index
       ];
