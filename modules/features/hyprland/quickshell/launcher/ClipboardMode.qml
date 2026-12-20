@@ -92,12 +92,18 @@ LauncherMode {
     // The pass at the start has nobody waiting on it.
     quiet: !root.open
     // cliphist has no database until the first copy, and says so as an error: an empty history, not a failure.
-    command: ["sh", "-c", 'out=$(cliphist list 2>&1) && { printf "%s\\n" "$out"; exit; }; case $out in *"store something first"*) exit 0 ;; esac; printf "%s\\n" "$out" >&2; exit 1']
+    command: ["sh", "-c", 'exec 3>&1; err=$(cliphist list 2>&1 1>&3) && exit 0; case $err in *"store something first"*) exit 0 ;; esac; printf "%s\\n" "$err" >&2; exit 1']
     onDone: output => {
-      if (root.open) root.entries = output.split("\n").filter(line => line !== "").map(line => {
-        const tab = line.indexOf("\t");
-        return { id: line.slice(0, tab), text: line.slice(tab + 1), line: line };
-      });
+      if (root.open) {
+        const entries = [];
+        for (const line of output.split("\n")) {
+          const tab = line.indexOf("\t");
+          if (tab <= 0) continue;
+          const id = line.slice(0, tab);
+          if (/^[0-9]+$/.test(id)) entries.push({ id, text: line.slice(tab + 1), line });
+        }
+        root.entries = entries;
+      }
       cacheCommand.listing = output;
       cacheCommand.stdinEnabled = true;
       cacheCommand.running = true;
@@ -126,7 +132,7 @@ LauncherMode {
       mkdir -p "$1" && cd "$1" || exit
       tab=$(printf '\\t')
       printf '%s\\n' "$list" | while IFS="$tab" read -r id text; do
-        [ -n "$id" ] || continue
+        case $id in "" | *[!0-9]*) continue ;; esac
         case $text in
           "[[ binary data "*)
             set -- $text
@@ -142,7 +148,7 @@ LauncherMode {
         esac
       done
       set +f
-      ids=" $(printf '%s\\n' "$list" | cut -f1 | tr '\\n' ' ')"
+      ids=" $(printf '%s\\n' "$list" | awk -F'\\t' '$1 ~ /^[0-9]+$/ { print $1 }' | tr '\\n' ' ')"
       for file in *; do
         case $ids in *" \${file%.stats} "*) ;; *) rm -f "$file" ;; esac
       done

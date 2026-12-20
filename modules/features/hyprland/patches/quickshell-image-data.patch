@@ -17,7 +17,7 @@ diff -ru a/src/services/notifications/dbusimage.cpp b/src/services/notifications
  	    format
  	);
  }
-@@ -29,22 +32,33 @@
+@@ -29,22 +32,35 @@
  	argument.beginStructure();
  	argument >> pixmap.width;
  	argument >> pixmap.height;
@@ -30,6 +30,8 @@ diff -ru a/src/services/notifications/dbusimage.cpp b/src/services/notifications
  	argument >> pixmap.data;
  	argument.endStructure();
  
++	const qint64 rowBytes = static_cast<qint64>(pixmap.width) * channels;
++
 +	// One that does not parse is dropped: drawn anyway, its sizes would read past its bytes.
  	if (sampleBits != 8) {
  		qCWarning(logNotifications) << "Unable to parse pixmap as sample count is incorrect. Got"
@@ -42,12 +44,12 @@ diff -ru a/src/services/notifications/dbusimage.cpp b/src/services/notifications
 -		qCWarning(logNotifications) << "Unable to parse pixmap as rowstride is incorrect. Got"
 -		                            << rowstride << "expected" << (pixmap.width * channels);
 +		pixmap.data.clear();
-+	} else if (pixmap.width <= 0 || pixmap.height <= 0 || rowstride < pixmap.width * channels) {
++	} else if (pixmap.width <= 0 || pixmap.height <= 0 || rowstride < rowBytes) {
 +		qCWarning(logNotifications) << "Unable to parse pixmap as its size is incorrect. Got"
 +		                            << pixmap.width << "x" << pixmap.height << "rowstride" << rowstride;
 +		pixmap.data.clear();
 +	} else if (pixmap.data.size()
-+	           < static_cast<qint64>(rowstride) * (pixmap.height - 1) + pixmap.width * channels)
++	           < static_cast<qint64>(rowstride) * (pixmap.height - 1) + rowBytes)
 +	{
 +		qCWarning(logNotifications) << "Unable to parse pixmap as it holds" << pixmap.data.size()
 +		                            << "bytes, too few for" << pixmap.width << "x" << pixmap.height;
@@ -55,7 +57,7 @@ diff -ru a/src/services/notifications/dbusimage.cpp b/src/services/notifications
  	}
  
  	return argument;
-@@ -54,7 +68,7 @@
+@@ -54,7 +70,7 @@
  	argument.beginStructure();
  	argument << pixmap.width;
  	argument << pixmap.height;

@@ -2,6 +2,7 @@
 #include <errno.h>
 #include <locale.h>
 #include <poll.h>
+#include <signal.h>
 #include <stdbool.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -313,6 +314,7 @@ static bool run(int argc, char **argv) {
 }
 
 static int serve(const char *path) {
+  signal(SIGPIPE, SIG_IGN);
   display = wl_display_connect(NULL);
   if (!display) {
     fprintf(stderr, "qs-input: cannot connect to the Wayland display\n");
@@ -378,9 +380,14 @@ static int serve(const char *path) {
       continue;
     char buf[4096];
     size_t len = 0;
-    ssize_t n;
-    while (len < sizeof buf - 1 && (n = read(client, buf + len, sizeof buf - 1 - len)) > 0)
+    while (len < sizeof buf - 1) {
+      ssize_t n = read(client, buf + len, sizeof buf - 1 - len);
+      if (n < 0 && errno == EINTR)
+        continue;
+      if (n <= 0)
+        break;
       len += n;
+    }
     buf[len] = '\0';
     char *argv[64];
     int argc = 0;

@@ -8,13 +8,18 @@ copy | edit) ;;
 esac
 
 fail() {
-  notify-send -a Screenshot -n accessories-screenshot -u critical "Screenshot Failed" "$1"
+  local body=$1
+  body=${body//&/\&amp;}
+  body=${body//</\&lt;}
+  body=${body//>/\&gt;}
+  notify-send -a Screenshot -n accessories-screenshot -u critical -- "Screenshot Failed" "$body"
   exit 1
 }
 
 tmpdir=$(mktemp -d)
 marker="$tmpdir/frozen"
-wayfreeze --after-freeze-timeout 100 --hide-cursor --after-freeze-cmd "touch \"$marker\"" &
+# shellcheck disable=SC2016
+MARKER=$marker wayfreeze --after-freeze-timeout 100 --hide-cursor --after-freeze-cmd 'touch "$MARKER"' &
 wp=$!
 
 cleanup() {

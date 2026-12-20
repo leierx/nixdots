@@ -483,6 +483,8 @@ Scope {
 
     function state(): string {
       probe.read = true;
+      const failures = Object.create(null);
+      for (const [ssid, message] of Net.failures) failures[ssid] = message;
       return JSON.stringify({
         panel: Panels.active,
         screens: Quickshell.screens.map(s => ({
@@ -567,7 +569,7 @@ Scope {
           toggles: Controls.toggles.map(t => ({ key: t.key, subtitle: t.subtitle, on: t.on, unavailable: t.unavailable ?? false })),
           // The open centre's In Use pills, as drawn.
           inUse: (probe.windows().find(entry => entry.type === "ControlsPanel")?.items ?? []).filter(({ item }) => String(item.toggle?.key ?? "").startsWith("inuse:")).map(({ item }) => item.toggle.subtitle),
-          network: { present: Net.present, running: Net.running, wifi: Net.wifis.length > 0, cards: Net.wifis.map(d => d.name), wifiOn: Net.wifiOn, scanning: Net.scanning, connected: Net.connected?.name ?? null, networks: Net.networks.map(n => n.name), known: Net.networks.filter(n => n.known).map(n => n.name), asking: Net.asking || null, askingOn: Net.askingOn || null, hidden: Net.hidden ? { ssid: Net.hidden.ssid, error: Net.hidden.error || null, busy: Net.hidden.busy } : null, askError: Net.askError || null, created: Net.created, failures: Net.failures, portal: Net.portal, limited: Net.limited, signIn: Net.signInOffered, relaxed: Net.relaxed || null, wired: Net.wired.map(d => ({ name: d.name, connected: d.connected, link: d.hasLink })) },
+          network: { present: Net.present, running: Net.running, wifi: Net.wifis.length > 0, cards: Net.wifis.map(d => d.name), wifiOn: Net.wifiOn, scanning: Net.scanning, connected: Net.connected?.name ?? null, networks: Net.networks.map(n => n.name), known: Net.networks.filter(n => n.known).map(n => n.name), asking: Net.asking || null, askingOn: Net.askingOn || null, hidden: Net.hidden ? { ssid: Net.hidden.ssid, error: Net.hidden.error || null, busy: Net.hidden.busy } : null, askError: Net.askError || null, created: Net.created, failures, portal: Net.portal, limited: Net.limited, signIn: Net.signInOffered, relaxed: Net.relaxed || null, wired: Net.wired.map(d => ({ name: d.name, connected: d.connected, link: d.hasLink })) },
           vpns: Net.vpns.map(v => ({ name: v.name, active: v.active, busy: Net.busy(v.uuid) || null })),
           vpnAsking: Net.vpnAsking || null,
           bluetooth: { present: BluetoothDevices.present, on: BluetoothDevices.on, scanning: BluetoothDevices.scanning, devices: BluetoothDevices.devices.map(d => ({ name: d.name, address: d.address, paired: d.paired, connected: d.connected, trusted: d.trusted, note: BluetoothDevices.note(d) || null, battery: d.batteryAvailable ? Math.round(d.battery * 100) : null })) },

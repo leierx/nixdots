@@ -45,6 +45,12 @@ function localPath(url) {
   }
 }
 
+function inDir(path, dir) {
+  if (!path.startsWith(`${dir}/`)) return false;
+  const name = path.slice(dir.length + 1);
+  return name !== "" && name !== "." && name !== ".." && !name.includes("/");
+}
+
 // Encoded, so a # or a % in a name stays part of it.
 function fileUrl(path) {
   return `file://${path.split("/").map(encodeURIComponent).join("/")}`;

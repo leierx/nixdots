@@ -309,20 +309,25 @@ notify() {
 bytes="[byte 255, 0, 0, 255, 0, 255, 0, 255, 0, 0, 255, 255, 255, 255, 255, 255]"
 fifo=$QS_TEST_DIR/sound.fifo
 rm -f "$fifo" && mkfifo "$fifo"
-# Quickshell's own, as it drops the two pictures it cannot draw.
+images=$(qst state .historyImages | jq -r .)
+traversal=$images/$(realpath --relative-to="$images" "$fifo")
+[ -p "$traversal" ]
 qst expect 'Unable to parse pixmap as it holds 16 bytes, too few for 100 x 100'
 qst expect 'Unable to parse pixmap as it holds 16 bytes, too few for 65535 x 65535'
+qst expect 'Unable to parse pixmap as its size is incorrect'
 actions=$(for n in $(seq 300); do printf "'a%d', 'Action %d', " "$n" "$n"; done)
 notify 0 "a picture larger than its bytes" "@as []" "{'image-data': <(100, 100, 400, true, 8, 4, $bytes)>}" -1
 notify 0 "a picture of 65535 squared" "@as []" "{'image-data': <(65535, 65535, 262140, true, 8, 4, $bytes)>}" -1
+notify 0 "a row wider than 32 bits can count" "@as []" "{'image-data': <(1073741825, 1, 4, true, 8, 4, [byte 255, 0, 0, 255])>}" -1
 notify 0 "a timeout that never ends" "@as []" "@a{sv} {}" 2147483647
 notify 0 "a timeout below nothing" "@as []" "@a{sv} {}" -5
 notify 0 "three hundred actions" "[${actions%, }]" "@a{sv} {}" -1
 notify 4242 "an id nobody issued" "@as []" "@a{sv} {}" -1
 notify 0 "a pipe to play" "@as []" "{'sound-file': <'$fifo'>}" -1
 notify 0 "a device to play" "@as []" "{'sound-file': <'/dev/zero'>}" -1
-qst wait '.notifications == 8 and (.popups | length) == 5' 10
+notify 0 "a pipe outside the cache" "@as []" "{'image-path': <'file://$traversal'>}" -1
+qst wait '.notifications == 10 and (.popups | length) == 5 and .history[0].image == null' 10
 qst actions | grep -E '^pw-play (/dev/zero|.*sound\.fifo)' && { echo "a pipe or a device was played"; exit 1; }
 qst ipc panels open center > /dev/null
 qst wait '.panel == "center:DP-1"'
-qst stays '.panel == "center:DP-1" and .notifications == 8' 1
+qst stays '.panel == "center:DP-1" and .notifications == 10 and .history[0].image == null' 1

@@ -24,13 +24,18 @@ holder=$!
 read -r id <&"${card[0]}" || id=0
 
 fail() {
-  notify-send -r "$id" -u critical -a nixpkgs -n nix-snowflake "$1" "$(tail -n 4 "$log")"
+  local body
+  body=$(tail -n 4 "$log")
+  body=${body//&/\&amp;}
+  body=${body//</\&lt;}
+  body=${body//>/\&gt;}
+  notify-send -r "$id" -u critical -a nixpkgs -n nix-snowflake -- "$1" "$body"
   exit 1
 }
 
 update() {
   if kill -0 "$holder" 2>/dev/null; then
-    notify-send -r "$id" -u low -t 0 -a nixpkgs -n nix-snowflake "$@" || true
+    notify-send -r "$id" -u low -t 0 -a nixpkgs -n nix-snowflake -h "int:value:$3" -- "$1" "$2" || true
   fi
 }
 
@@ -51,16 +56,16 @@ report() {
     shown=$phase
     last=$now
     if [ "$phase" = build ]; then
-      update "Building $attr" "$finished of $expected${sizes:+ · $sizes downloaded}" -h "int:value:$((finished * 100 / expected))"
+      update "Building $attr" "$finished of $expected${sizes:+ · $sizes downloaded}" "$((finished * 100 / expected))"
     else
-      update "Fetching $attr" "$sizes" -h "int:value:$percent"
+      update "Fetching $attr" "$sizes" "$percent"
     fi
   done
 }
 
-if ! { NIXPKGS_ALLOW_UNFREE=1 nix build --no-link --print-out-paths --impure --log-format internal-json -f "$nixpkgs" "$attr" >"$built"; } 2>&1 |
+if ! { NIXPKGS_ALLOW_UNFREE=1 nix build --no-link --print-out-paths --impure --log-format internal-json -f "$nixpkgs" -- "$attr" >"$built"; } 2>&1 |
   tee "$json" | jq -nrR --unbuffered -f "$progress" | report; then
-  sed -n 's/^@nix //p' "$json" | jq -r 'select(.action == "msg" and .level == 0) | .msg' | sed 's/\x1b\[[0-9;]*m//g' >"$log"
+  sed -n 's/^@nix //p' "$json" | jq -Rr 'fromjson? | objects | select(.action == "msg" and .level == 0) | .msg' | sed 's/\x1b\[[0-9;]*m//g' >"$log" || true
   grep -v '^@nix ' "$json" >>"$log" || true
   fail "$attr Failed to Build"
 fi
@@ -116,15 +121,14 @@ sandbox=(
   --property=InaccessiblePaths=-/run/podman
   --property=InaccessiblePaths=-/run/docker.sock
   --property="BindPaths=$wayland/socket:$runtime/$display"
-  --property="BindPaths=-$runtime/pipewire-0"
   --property="BindPaths=-$runtime/pulse/native"
-  --property=BindReadOnlyPaths=-/tmp/.X11-unix
+  --property=UnsetEnvironment=DISPLAY
   --property="BindReadOnlyPaths=-$config/gtk-3.0"
   --property="BindReadOnlyPaths=-$config/gtk-4.0"
   --property="BindReadOnlyPaths=-$config/fontconfig"
   --property="BindReadOnlyPaths=-$HOME/.icons"
 )
-for var in WAYLAND_DISPLAY DISPLAY XDG_CURRENT_DESKTOP XDG_SESSION_TYPE XCURSOR_THEME XCURSOR_SIZE; do
+for var in WAYLAND_DISPLAY XDG_CURRENT_DESKTOP XDG_SESSION_TYPE XCURSOR_THEME XCURSOR_SIZE; do
   if [ -n "${!var:-}" ]; then
     sandbox+=(--setenv="$var")
   fi

@@ -30,7 +30,7 @@ Rectangle {
     if (key === "wifi") {
       // GNOME's: with several cards, each card's networks under its name.
       const several = Net.wifis.length > 1;
-      const rank = network => network.connected ? 3 : network.name === Net.asking || network.stateChanging ? 2 : network.known ? 1 : 0;
+      const rank = network => network.connected ? 3 : (network.name !== "" && network.name === Net.asking) || network.stateChanging ? 2 : network.known ? 1 : 0;
       // By the steps the glyph shows, not the strength itself, so a rescan moves a row only when its glyph changes.
       const steps = network => [0.05, 0.25, 0.5, 0.75].filter(step => network.signalStrength > step).length;
       const list = [];
@@ -38,8 +38,8 @@ Rectangle {
         const sorted = Net.networks.filter(network => network.device === card).sort((a, b) => rank(b) - rank(a) || steps(b) - steps(a) || a.name.localeCompare(b.name, undefined, { numeric: true }));
         const rows = sorted.map(network => {
           const ssid = network.name;
-          const asking = ssid === Net.asking && (!several || card.name === Net.askingOn);
-          const failure = Net.failures[ssid] ?? "";
+          const asking = ssid !== "" && ssid === Net.asking && (!several || card.name === Net.askingOn);
+          const failure = Net.failures.get(ssid) ?? "";
           const state = network.state === ConnectionState.Connecting ? "Connecting…" : network.state === ConnectionState.Disconnecting ? "Disconnecting…" : network.connected ? "" : Net.enterprise(network) && !network.known ? "Enterprise" : network.known ? "Saved" : "";
           return { key: several ? `net:${card.name}/${ssid}` : `net:${ssid}`, ssid, glyph: Net.signalGlyph(network.signalStrength), title: Net.name(network) || "Hidden Network", lock: Net.secured(network), current: network.connected, note: failure || (asking ? Net.askError : "") || state, bad: failure !== "" || asking && Net.askError !== "", asking, action: network.connected && Net.signInOffered ? "Sign In" : "", target: network };
         });

@@ -5,7 +5,7 @@ def sizes($got; $total):
   if $total >= 1048576 then "\($got | mib) of \($total | mib)\u202fMiB"
   else "\($got / 1024 | floor) of \($total / 1024 | floor)\u202fKiB" end;
 
-foreach (inputs | ltrimstr("@nix ") | fromjson? // empty) as $e (
+foreach (inputs | ltrimstr("@nix ") | fromjson? | objects) as $e (
   { types: {}, parents: {}, got: {}, total: 0, builds: [0, 0, 0], shown: null, out: null };
   ($e.id // 0 | tostring) as $id
   | if $e.action == "start" then

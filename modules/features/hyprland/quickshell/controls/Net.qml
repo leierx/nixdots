@@ -51,7 +51,7 @@ Singleton {
   property string trying: ""
   // The network just tried, and what last went wrong with each.
   property string attempt: ""
-  property var failures: ({})
+  property var failures: new Map()
 
   // nmcli's WireGuard and VPN profiles: { name, uuid, type, active, state }.
   property var vpns: []
@@ -220,15 +220,15 @@ Singleton {
   }
 
   function setFailure(ssid: string, message: string): void {
-    const next = Object.assign({}, root.failures);
-    if (message) next[ssid] = message;
-    else delete next[ssid];
+    const next = new Map(root.failures);
+    if (message) next.set(ssid, message);
+    else next.delete(ssid);
     root.failures = next;
   }
 
   function failed(network: var, reason: int): void {
     const ssid = network.name;
-    if (ssid !== root.attempt && ssid !== root.asking) return;
+    if (ssid === "" || (ssid !== root.attempt && ssid !== root.asking)) return;
     if (root.attempt === ssid) root.attempt = "";
     if (root.trying === ssid) root.trying = "";
     const noSecrets = reason === ConnectionFailReason.NoSecrets && root.takesPsk(network);

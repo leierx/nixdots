@@ -43,6 +43,15 @@ TestCase {
     compare(Saved.parse(text, now).records.map(r => r.uid), ["soon"]);
   }
 
+  function test_in_dir() {
+    const dir = "/cache/notifications";
+    verify(Saved.inDir(`${dir}/a.png`, dir));
+    for (const path of ["sub/a.png", "../x", "../../tmp/fifo", ".", "..", "", "a.png/"]) {
+      verify(!Saved.inDir(`${dir}/${path}`, dir), path);
+    }
+    verify(!Saved.inDir(`${dir}2/a.png`, dir));
+  }
+
   function test_file_urls_data() {
     return [
       { tag: "plain", path: "/tmp/a.png", url: "file:///tmp/a.png" },

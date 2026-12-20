@@ -14,6 +14,7 @@ Singleton {
   property bool loaded: false
   // What the file holds, so a save that changes nothing writes nothing; no file holds an empty history.
   property string written: ""
+  property var lastLive: new Set()
 
   signal restored(var records)
 
@@ -27,9 +28,13 @@ Singleton {
     if (!root.loaded) return;
     const kept = Saved.current(records, Date.now());
     const text = Saved.serialise(kept);
-    if (text === root.written) return;
-    root.written = text;
-    file.setText(text);
+    const liveSet = new Set(live);
+    const dropped = [...root.lastLive].some(uid => !liveSet.has(uid));
+    root.lastLive = liveSet;
+    if (text !== root.written) {
+      root.written = text;
+      file.setText(text);
+    } else if (!dropped) return;
     // A picture saved since this list was made may be one it has not seen yet.
     prune.command = ["sh", "-c", 'mkdir -p "$1" && cd "$1" && since=$2 && shift 2 && find . -maxdepth 1 -name "*.png" ! -newermt "@$since" | while read -r file; do file=${file#./}; case " $* " in *" ${file%%-*} "*) ;; *) rm -f "$file" ;; esac; done', "sh", root.images, String(Date.now() / 1000), ...kept.map(record => record.uid), ...live];
     if (prune.running) prune.again = true;

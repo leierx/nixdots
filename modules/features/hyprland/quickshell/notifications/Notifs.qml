@@ -102,11 +102,12 @@ Singleton {
     onTriggered: {
       const counts = [...root.flood.dropped].sort((a, b) => b[1] - a[1]);
       const named = counts.filter(([app]) => app !== "others").slice(0, 3).map(([app]) => app);
-      const from = counts.length > named.length ? `${named.join(", ")} and others` : named.length > 1 ? `${named.slice(0, -1).join(", ")} and ${named[named.length - 1]}` : named[0];
+      const from = named.length === 0 ? "others" : counts.length > named.length ? `${named.join(", ")} and others` : named.length > 1 ? `${named.slice(0, -1).join(", ")} and ${named[named.length - 1]}` : named[0];
+      const body = `${from} sent more than ${root.floodLimit} a second`;
       const total = root.flood.total;
       root.flood.total = 0;
       root.flood.dropped = new Map();
-      Quickshell.execDetached(["notify-send", "-a", "Notifications", "-i", "dialog-warning", `${total.toLocaleString(Qt.locale(), "f", 0)} ${total === 1 ? "Notification" : "Notifications"} Dropped`, `${from} sent more than ${root.floodLimit} a second`]);
+      Quickshell.execDetached(["notify-send", "-a", "Notifications", "-i", "dialog-warning", "--", `${total.toLocaleString(Qt.locale(), "f", 0)} ${total === 1 ? "Notification" : "Notifications"} Dropped`, body.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;")]);
     }
   }
 
@@ -207,10 +208,13 @@ Singleton {
 
   // A theme icon the theme lacks would draw nothing where the app's icon or initial should be; a bare path (notify-send -i /file) comes as one, and a name with a slash could reach any file.
   function picture(source) {
+    if (!source) return "";
     if (source.startsWith("file:")) return root.fileSource(source);
+    if (root.inMemory(source)) return source;
     const icon = /^image:\/\/icon\/(.+)$/.exec(source);
-    if (icon && icon[1].startsWith("/")) return Saved.fileUrl(icon[1]);
-    return icon && (icon[1].includes("/") || !Quickshell.hasThemeIcon(icon[1])) ? "" : source;
+    if (!icon) return "";
+    if (icon[1].startsWith("/")) return Saved.fileUrl(icon[1]);
+    return !icon[1].includes("/") && Quickshell.hasThemeIcon(icon[1]) ? source : "";
   }
 
   // One URL for one file; a file: URL that names none is no picture.
@@ -221,7 +225,7 @@ Singleton {
 
   // A picture only the server holds goes when the notification does; a theme icon or a file outlives it.
   function inMemory(source) {
-    return source.startsWith("image://") && !source.startsWith("image://icon/");
+    return source.startsWith("image://qsimage/");
   }
 
   // An icon by name or a file; a client's image:// URL would draw another notification's picture.

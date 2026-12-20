@@ -33,7 +33,7 @@ QtObject {
   readonly property string image: root.shown("image")
   // By path, a client's files copied into the cache, "" where one could not be: only a copy is drawn, as the file could be a pipe or on a hung mount, which would hold the shell.
   property var copies: new Map()
-  readonly property var files: [...new Set([sources.image, sources.appIcon].map(source => Saved.localPath(source)))].filter(path => path !== "" && !path.startsWith(`${History.images}/`))
+  readonly property var files: [...new Set([sources.image, sources.appIcon].map(source => Saved.localPath(source)))].filter(path => path !== "" && !Saved.inDir(path, History.images))
   readonly property var pending: files.filter(path => !copies.has(path))
   readonly property bool copying: pending.length > 0
   readonly property string key: Notifs.key(notification)
@@ -55,7 +55,7 @@ QtObject {
 
   // A picture only the server holds, and only while the notification lives, not saved yet.
   function wants(): bool {
-    return !root.restored && !root.kept.image && Notifs.inMemory(root.source());
+    return !root.restored && !root.notification.transient && !root.kept.image && Notifs.inMemory(root.source());
   }
 
   // A grab of the picture, from the copy the pictures' window drew.

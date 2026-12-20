@@ -6,10 +6,12 @@
 #include <limits.h>
 #include <poll.h>
 #include <stdbool.h>
+#include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <sys/inotify.h>
+#include <time.h>
 #include <unistd.h>
 
 static const char *dir;
@@ -142,6 +144,12 @@ static void scan(void) {
   }
 }
 
+static int64_t now_ms(void) {
+  struct timespec ts;
+  clock_gettime(CLOCK_MONOTONIC, &ts);
+  return (int64_t)ts.tv_sec * 1000 + ts.tv_nsec / 1000000;
+}
+
 int main(int argc, char **argv) {
   static char resolved[PATH_MAX];
   if (!realpath(argc > 1 ? argv[1] : "/dev", resolved)) {
@@ -160,14 +168,27 @@ int main(int argc, char **argv) {
   for (;;) {
     char events[64 * (sizeof(struct inotify_event) + NAME_MAX + 1)] __attribute__((aligned(__alignof__(struct inotify_event))));
     bool relevant = false;
-    // A burst (a browser probing every camera) is read whole before one scan.
-    for (int timeout = -1;; timeout = 50) {
+    int64_t deadline = 0;
+    for (;;) {
+      int timeout = -1;
+      if (deadline) {
+        int64_t rem = deadline - now_ms();
+        if (rem <= 0)
+          break;
+        timeout = rem < 50 ? (int)rem : 50;
+      }
       struct pollfd pfd = {.fd = inotify, .events = POLLIN};
       int ready = poll(&pfd, 1, timeout);
-      if (ready < 0 && errno == EINTR)
-        continue;
-      if (ready <= 0)
+      if (ready < 0) {
+        if (errno == EINTR)
+          continue;
+        perror("camera-users");
+        return 1;
+      }
+      if (ready == 0)
         break;
+      if (!deadline)
+        deadline = now_ms() + 250;
       ssize_t n = read(inotify, events, sizeof events);
       if (n < 0 && errno == EINTR)
         continue;

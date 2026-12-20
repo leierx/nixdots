@@ -36,7 +36,7 @@ Singleton {
   // The art as a file in the cache, a remote one downloaded in the background, a local one copied (a player's file may be a FIFO, which holds whatever opens it): ColorQuantizer reads only files, and the card would fetch it again on each open. A track's stays while the next one's downloads.
   property string artFile: ""
   // What the card shows: the local file, or art Qt loads itself (data:) that has none.
-  readonly property string artShown: artFile !== "" || /^(https?:|file:|\/)/.test(art) ? artFile : art
+  readonly property string artShown: artFile !== "" ? artFile : /^data:image\//.test(art) ? art : ""
   // The card's colours from its cover (Theme.cover): the last cover's stay while the next is read, none after art without colours.
   property var tint: null
 

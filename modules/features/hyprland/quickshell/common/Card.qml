@@ -7,7 +7,6 @@ Rectangle {
   property bool popup: false
   // An on-screen display pill: flat on its own dark surface.
   property bool osd: false
-  property alias shadow: shade
 
   radius: osd ? height / 2 : Theme.popoverRadius
   color: osd ? Theme.osdBg : Theme.popoverBg
