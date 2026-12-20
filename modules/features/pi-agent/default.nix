@@ -1,5 +1,20 @@
 { inputs, ... }:
 {
+  perSystem =
+    { pkgs, ... }:
+    {
+      checks.copilot-body-limit =
+        pkgs.runCommand "copilot-body-limit-test"
+          {
+            nativeBuildInputs = [ pkgs.nodejs ];
+            src = ./.;
+          }
+          ''
+            node --test "$src/tests/copilot-body-limit.test.mjs"
+            touch "$out"
+          '';
+    };
+
   flake.modules.homeManager.pi-agent =
     {
       config,

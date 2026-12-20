@@ -237,9 +237,17 @@ export async function fitCopilotPayload(
 		};
 	}
 
-	let newlyShrunk = 0;
+	const shrunkKeys = new Set<string>();
 	let newlyOmitted = 0;
 	const active = (): ImageRef[] => refs.filter((r) => !r.omitted);
+
+	const omitImage = (ref: ImageRef): void => {
+		omitRef(ref);
+		state.omittedKeys.add(ref.key);
+		state.shrunkByKey.delete(ref.key);
+		shrunkKeys.delete(ref.key);
+		newlyOmitted++;
+	};
 
 	const dropOldestBeforeLast = (targetBytes: number): void => {
 		const remaining = active();
@@ -250,10 +258,7 @@ export async function fitCopilotPayload(
 		for (const ref of remaining) {
 			if (ref.msgIdx >= lastMsgIdx || estBytes <= targetBytes) break;
 			const oldUrlLen = toDataUrl(ref.currentMimeType, ref.currentData).length;
-			omitRef(ref);
-			state.omittedKeys.add(ref.key);
-			state.shrunkByKey.delete(ref.key);
-			newlyOmitted++;
+			omitImage(ref);
 			estBytes -= Math.max(0, oldUrlLen - OMITTED_TEXT.length);
 			if (estBytes <= targetBytes) {
 				currentBytes = payloadByteLength(working);
@@ -274,16 +279,12 @@ export async function fitCopilotPayload(
 			if (ref.msgIdx >= lastMsgIdx || projectedBytes <= TRIM_TARGET_BYTES) break;
 			const projectedUrlLen =
 				toDataUrl(ref.currentMimeType, "").length + Math.min(ref.currentData.length, PER_IMAGE_MAX_BYTES);
-			omitRef(ref);
-			state.omittedKeys.add(ref.key);
-			state.shrunkByKey.delete(ref.key);
-			newlyOmitted++;
+			omitImage(ref);
 			projectedBytes -= Math.max(0, projectedUrlLen - OMITTED_TEXT.length);
 		}
 		currentBytes = payloadByteLength(working);
 	}
 
-	let shrunkInPass1 = false;
 	for (const ref of active()) {
 		if (ref.currentData.length <= PER_IMAGE_MAX_BYTES) continue;
 		const shrunk = await cachedResize(
@@ -295,11 +296,10 @@ export async function fitCopilotPayload(
 		if (shrunk && shrunk.data.length < ref.currentData.length) {
 			applyImage(ref, shrunk);
 			state.shrunkByKey.set(ref.key, shrunk);
-			newlyShrunk++;
-			shrunkInPass1 = true;
+			shrunkKeys.add(ref.key);
 		}
 	}
-	if (shrunkInPass1) {
+	if (shrunkKeys.size > 0) {
 		currentBytes = payloadByteLength(working);
 	}
 
@@ -330,7 +330,7 @@ export async function fitCopilotPayload(
 					if (shrunk && shrunk.data.length < ref.currentData.length) {
 						applyImage(ref, shrunk);
 						state.shrunkByKey.set(ref.key, shrunk);
-						newlyShrunk++;
+						shrunkKeys.add(ref.key);
 						shrunkInPass3 = true;
 					}
 				}
@@ -342,19 +342,28 @@ export async function fitCopilotPayload(
 	}
 
 	if (currentBytes > MAX_BODY_BYTES) {
-		for (const ref of active()) {
-			if (currentBytes <= MAX_BODY_BYTES) break;
-			omitRef(ref);
-			state.omittedKeys.add(ref.key);
-			state.shrunkByKey.delete(ref.key);
-			newlyOmitted++;
+		const omittedBytes = Buffer.byteLength(JSON.stringify({ type: "text", text: OMITTED_TEXT }));
+		const remaining = active().map((ref) => {
+			const part = (working.messages[ref.msgIdx].content as ContentPart[])[ref.partIdx];
+			const savings = Buffer.byteLength(JSON.stringify(part)) - omittedBytes;
+			return { ref, savings };
+		});
+		const maxSavings = remaining.reduce((sum, { savings }) => sum + Math.max(0, savings), 0);
+		if (currentBytes - maxSavings <= MAX_BODY_BYTES) {
+			let estBytes = currentBytes;
+			for (const { ref, savings } of remaining) {
+				if (savings <= 0) continue;
+				omitImage(ref);
+				estBytes -= savings;
+				if (estBytes <= MAX_BODY_BYTES) break;
+			}
 			currentBytes = payloadByteLength(working);
 		}
 	}
 
 	return {
 		payload: modified ? working : undefined,
-		shrunk: newlyShrunk,
+		shrunk: shrunkKeys.size,
 		omitted: newlyOmitted,
 		beforeBytes,
 		afterBytes: currentBytes,
@@ -372,10 +381,12 @@ export default function (pi: ExtensionAPI) {
 		state = createFitState();
 	});
 
-	pi.on("session_compact", () => {
+	const clearDecisions = () => {
 		state.omittedKeys.clear();
 		state.shrunkByKey.clear();
-	});
+	};
+	pi.on("session_compact", clearDecisions);
+	pi.on("session_tree", clearDecisions);
 
 	pi.on("before_provider_request", async (event, ctx) => {
 		if (ctx.model?.provider !== "github-copilot" || ctx.model?.api !== "openai-completions") {
@@ -389,7 +400,7 @@ export default function (pi: ExtensionAPI) {
 		if (ctx.hasUI && (result.shrunk > 0 || result.omitted > 0)) {
 			const actions: string[] = [];
 			if (result.shrunk > 0) actions.push(`compressed ${result.shrunk}`);
-			if (result.omitted > 0) actions.push(`omitted ${result.omitted} older`);
+			if (result.omitted > 0) actions.push(`omitted ${result.omitted}`);
 			ctx.ui.notify(
 				`copilot-body-limit: ${actions.join(", ")} image(s) (${formatMiB(result.beforeBytes)} -> ${formatMiB(result.afterBytes)})`,
 				"info",
