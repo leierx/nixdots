@@ -82,7 +82,7 @@ take `root@{ inputs, lib, ... }:` and read `root.config.<option>`.
 | Feature | Classes | Aspect(s) | What it does |
 | --- | --- | --- | --- |
 | `bluetooth.nix` | HM | `bluetooth` | `bluetui` when the host has `hardware.bluetooth` (`osConfig`); the control centre's Bluetooth Settings |
-| `boot.nix` | nixos | `boot`, `systemd-boot` | GRUB on EFI (themed); `systemd-boot` `mkForce`s GRUB off, conflicts by design, unused |
+| `boot.nix` | nixos | `boot` | GRUB on EFI (themed) |
 | `desktop-apps.nix` | HM | `desktop-apps` | GUI apps every workstation gets (imports `librewolf`); LibreWolf, Loupe, Celluloid and Papers the default browser, image viewer, video player and PDF viewer through `~/.local/share/applications/mimeapps.list` (below the mutable `~/.config/mimeapps.list`, which apps write and "Open With" overrides); Celluloid on an mpv.conf (`hwdec=auto-safe`, its default is software; `profile=fast`) and graphics offload via dconf |
 | `display-manager.nix` | nixos | `display-manager` | ly (its session, Hyprland under UWSM, from `hyprland/`) |
 | `doas.nix` | nixos | `doas` | doas replaces sudo (`doas-sudo-shim`); wheel `noPass`, no `keepenv`, passes only `LANG`, `NIX_PATH`, `SUDO_*` (plus the module's own `SSH_AUTH_SOCK`, `TERMINFO`, `TERMINFO_DIRS`) |
@@ -123,10 +123,11 @@ against our nixpkgs, so its glibc matches the host's drivers). Each Moonlight
 stream gets its own headless compositor at the client's mode. One app: Steam
 `-gamepadui` in gamescope, `DISABLE_FERRISCOPE_WSI`, `--xwayland-count 2` (on
 one Xwayland a game loses X focus to the overlay and never comes back), Deck UI
-(Big Picture `-tenfoot` froze the stream). User joins `input` (virtual pads);
-the service itself runs in `moonshine`, the group its sleep-inhibit polkit rule
-allows, so `moonshine healthcheck` from a terminal fails that check while the
-service passes it. A desktop Steam is shut down first
+(Big Picture `-tenfoot` froze the stream). For virtual pads, udev assigns
+`/dev/uhid` and `/dev/uinput` to the `moonshine` group instead of adding the
+login user to `input`. The service runs in `moonshine`, the group its
+sleep-inhibit polkit rule allows, so `moonshine healthcheck` from a terminal
+fails that check while the service passes it. A desktop Steam is shut down first
 (single instance). Logs: `journalctl --user -u moonshine-session`. The host sets
 `services.moonshine.openFirewall` and `uid` (allocated, not declared;
 `hosts/desktop/streaming.nix`).
@@ -282,7 +283,7 @@ nix fmt                  # nixfmt-tree; keep the tree clean
 Always `--no-link`; never leave a `result` link in the tree.
 
 Checks (`modules/flake/checks.nix`): `format` (`nixfmt --check` everywhere),
-`eval` (Linux: every host's and installer's `toplevel.drvPath`). From
+`eval` (Linux: `toplevel.drvPath` for hosts, `isoImage.drvPath` for installers). From
 `quickshell.nix` (Linux):
 
 - `qmllint`: `qs-lint` (`scripts/qs-lint.sh`) over every host's built shell,

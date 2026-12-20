@@ -31,16 +31,4 @@
         };
       };
     };
-
-  flake.modules.nixos.systemd-boot =
-    { lib, ... }:
-    {
-      # forced so a host can add it on top of base's GRUB
-      boot.loader.grub.enable = lib.mkForce false;
-
-      boot.loader.systemd-boot = {
-        enable = true;
-        configurationLimit = 5;
-      };
-    };
 }

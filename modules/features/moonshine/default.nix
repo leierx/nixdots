@@ -27,8 +27,11 @@ root@{ inputs, ... }:
       programs.steam.enable = true;
       programs.gamescope.enable = true;
 
-      # virtual pads without a logged-in seat
-      users.users.${root.config.identity.username}.extraGroups = [ "input" ];
+      # virtual pads without a logged-in seat, without putting the login user in `input`
+      services.udev.extraRules = lib.mkAfter ''
+        KERNEL=="uhid", GROUP:="moonshine", MODE="0660"
+        SUBSYSTEM=="misc", KERNEL=="uinput", OPTIONS+="static_node=uinput", GROUP:="moonshine", MODE="0660"
+      '';
 
       services.moonshine = {
         enable = true;

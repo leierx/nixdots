@@ -22,12 +22,14 @@
         eval =
           pkgs.runCommand "eval-check"
             {
-              toplevelDrvs = builtins.map (
-                system: builtins.unsafeDiscardStringContext system.config.system.build.toplevel.drvPath
+              drvs = builtins.map (
+                system:
+                builtins.unsafeDiscardStringContext
+                  (system.config.system.build.isoImage or system.config.system.build.toplevel).drvPath
               ) (builtins.attrValues config.flake.nixosConfigurations);
             }
             ''
-              echo "$toplevelDrvs" > "$out"
+              echo "$drvs" > "$out"
             '';
       };
     };
