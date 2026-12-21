@@ -48,6 +48,7 @@
           pkgs.openssl
           pkgs.unzip
           pkgs.xxd
+          pkgs.android-tools
         ]
         ++ lib.optional pkgs.stdenv.hostPlatform.isLinux pkgs.wl-clipboard;
         context = ./AGENTS.md;
@@ -55,8 +56,8 @@
 
         settings = {
           "$schema" = "https://pi.dev/schemas/settings.schema.json";
-          defaultProvider = lib.mkDefault "claude-bridge";
-          defaultModel = lib.mkDefault "claude-opus-5-5";
+          defaultProvider = lib.mkDefault "github-copilot";
+          defaultModel = lib.mkDefault "gemini-4-neon";
           defaultThinkingLevel = lib.mkDefault "high";
           collapseChangelog = true;
           quietStartup = "header";
