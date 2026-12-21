@@ -79,5 +79,40 @@
           };
         };
       };
+
+      # LibreWolf opens extension popups as "LibreWolf" and renames them after mapping, past static rules
+      wayland.windowManager.hyprland.settings = {
+        window_rule = [
+          {
+            match = {
+              class = "^librewolf$";
+              title = "^Extension: \\(Bitwarden Password Manager\\)";
+            };
+            float = true;
+            center = true;
+            size = [
+              420
+              640
+            ];
+          }
+        ];
+
+        on = [
+          {
+            _args = [
+              "window.title"
+              (lib.generators.mkLuaInline ''
+                function(w)
+                  if not w.mapped or w.floating then return end
+                  if w.class == "librewolf" and w.title:find("^Extension: %(Bitwarden Password Manager%)") then
+                    hl.dispatch(hl.dsp.window.float({ action = "enable", window = w }))
+                    hl.dispatch(hl.dsp.window.resize({ x = 420, y = 640, window = w }))
+                    hl.dispatch(hl.dsp.window.center({ window = w }))
+                  end
+                end'')
+            ];
+          }
+        ];
+      };
     };
 }
