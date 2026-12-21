@@ -183,6 +183,7 @@ QtObject {
     property var jobs: []
     property var stale: []
 
+    timeout: 10000
     stdout: StdioCollector {
       id: copied
     }
@@ -193,10 +194,6 @@ QtObject {
       for (const job of copier.jobs) copies.set(job.from, done.has(job.to) ? Saved.fileUrl(job.to) : "");
       root.copies = copies;
       root.copy();
-    }
-
-    property Deadline deadline: Deadline {
-      process: copier
     }
   }
 }

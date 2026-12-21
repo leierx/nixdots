@@ -115,6 +115,7 @@ LauncherMode {
           anchors.centerIn: parent
           visible: !capture.hasContent && preview.row !== null
           source: preview.row?.icon ?? ""
+          asynchronous: true
           implicitSize: 96
         }
       }

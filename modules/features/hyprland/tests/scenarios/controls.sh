@@ -175,6 +175,8 @@ qst wait '.controls.network.connected == "Usynlig" and .controls.network.hidden 
 qst network delay 1500
 qst click ControlsPanel:row:Usynlig
 qst wait '.controls.network.connected == null'
+# As the previous prompt folds away, Network Settings slides through the next click's coordinates.
+qst stays '.controls.network.connected == null and .controls.network.hidden == null' 0.5
 qst click "ControlsPanel:action:Connect to Hidden Network…"
 qst wait '.controls.network.hidden != null'
 qst type Borte
@@ -192,7 +194,7 @@ open wifi
 qst wait '.controls.network.cards == ["wlp5s0", "wlan1"] and .controls.open.first == ["wlp5s0", "Pixel_7128", "Hvit_Monster", "Kaffebrenneriet Gjest", "wlan1"]'
 read -r x y < <(qst areas ControlsPanel | awk -F'\t' '$3 ~ /row:Hvit_Monster$/ { n++; if (n == 2) print $1, $2 }')
 qst click left "$x" "$y"
-qst wait '.controls.network.asking == "Hvit_Monster" and .controls.network.askingOn == "wlan1"'
+qst wait '.controls.network.asking == "Hvit_Monster" and .controls.network.askingOn == "wlan1" and .focused == "ControlsPanel/QQuickTextInput"'
 qst type monster
 qst key Return
 qst wait '.controls.network.connected == "Hvit_Monster"' 10
@@ -444,7 +446,7 @@ qst wait '.panel == "" and .controls.network.asking == null'
 for _ in $(seq 20); do qst actions | grep -q 'nm-connection-editor --create --type=802-11-wireless' && break; sleep 0.1; done # sleep: the launch is logged by a process the shell detached
 qst actions | grep -q 'nm-connection-editor --create --type=802-11-wireless' || { qst actions; echo "Network Settings was not opened"; exit 1; }
 
-qst case "a new headset pairs, is trusted and connects in one click; a keyboard wanting a PIN says where to go"
+qst case "a new headset pairs, is trusted and connects in one click; a Bluetooth PIN can be retried after a wrong answer"
 qst bluetooth add 11:22:33:44:55:01 "WH-1000XM4" audio-headset ok
 qst bluetooth add 11:22:33:44:55:02 "Keychron K3" input-keyboard pin
 qst bluetooth add 11:22:33:44:55:03 ""
@@ -454,11 +456,175 @@ qst wait '.controls.bluetooth.scanning and (.controls.bluetooth.devices | length
 qst click ControlsPanel:row:WH-1000XM4
 qst wait '.controls.bluetooth.devices | map(select(.name == "WH-1000XM4"))[0] | .paired and .trusted and .connected'
 qst click "ControlsPanel:row:Keychron K3"
-qst wait '.controls.bluetooth.devices | map(select(.name == "Keychron K3"))[0].note == "Couldn'"'"'t pair: use Bluetooth Settings"'
+qst wait '.controls.bluetooth.request.address == "11:22:33:44:55:02" and .controls.bluetooth.request.focused and .field == ""'
+qst type 4321
+qst key Return
+qst wait '.controls.bluetooth | .request == null and any(.devices[]; .name == "Keychron K3" and .note == "Pairing failed" and (.paired | not))'
+qst click "ControlsPanel:row:Keychron K3"
+qst wait '.controls.bluetooth.request.focused and .field == ""'
+qst type 1234
+qst click ControlsPanel:pair-allow
+qst wait '.controls.bluetooth | .request == null and any(.devices[]; .name == "Keychron K3" and .paired and .trusted and .connected)'
 qst click ControlsPanel:row:WH-1000XM4
 qst wait '(.controls.bluetooth.devices | map(select(.name == "WH-1000XM4"))[0].connected) == false'
 qst ipc panels close > /dev/null
 qst wait '(.controls.bluetooth.scanning | not)'
+
+qst case "Bluetooth passkeys take six digits and Return; closing the centre cancels an unanswered request"
+qst bluetooth add 11:22:33:44:55:04 Keyboard input-keyboard passkey
+open bluetooth
+qst expect 'Failed to pair.*Pairing cancelled'
+qst click ControlsPanel:row:Keyboard
+qst wait '.controls.bluetooth.request.focused and .field == ""'
+qst type 123
+qst ipc panels close > /dev/null
+qst wait '.panel == "" and .controls.bluetooth.request == null and .controls.bluetooth.devices[0].note == null'
+open bluetooth
+qst click ControlsPanel:row:Keyboard
+qst wait '.controls.bluetooth.request.focused and .field == ""'
+qst type 00a004
+qst key Return
+qst wait '.field == "00004" and .controls.bluetooth.request.focused'
+qst type 2
+qst key Return
+qst wait '.controls.bluetooth | .request == null and (.devices[0] | .connected and .paired and .trusted)'
+qst bluetooth agent-log wait '.[-1] | .method == "RequestPasskey" and .signature == "u" and .reply == 42 and .ok'
+
+qst case "Bluetooth authorization never accepts a stray Space or Return"
+qst wait '.controls.bluetooth.registered'
+for key in space Return; do
+  qst bluetooth incoming 11:22:33:44:55:08 authorize
+  qst wait '.controls.bluetooth.request.dismissFocused'
+  qst key "$key"
+  qst wait '.controls.bluetooth.request == null'
+done
+qst bluetooth incoming 11:22:33:44:55:08 service
+qst wait '.controls.bluetooth.request.dismissFocused'
+qst key Return
+qst bluetooth agent-log wait 'map(.method) == ["RequestAuthorization", "RequestAuthorization", "AuthorizeService"] and all(.error_name == "org.bluez.Error.Rejected")'
+
+qst case "Bluetooth confirmation can be rejected or accepted"
+qst bluetooth add 11:22:33:44:55:05 Phone phone confirm
+open bluetooth
+qst expect 'Failed to pair.*Rejected'
+qst click ControlsPanel:row:Phone
+qst wait '.controls.bluetooth.request.passkey == 482910 and .controls.bluetooth.request.shown'
+qst wait '.controls.bluetooth.request.dismissFocused'
+qst key Return
+qst wait '.controls.bluetooth | .request == null and .devices[0].note == "Pairing failed"'
+qst click ControlsPanel:row:Phone
+qst wait '.controls.bluetooth.request.passkey == 482910 and .controls.bluetooth.request.shown'
+qst click ControlsPanel:pair-allow
+qst wait '.controls.bluetooth | .request == null and (.devices[0] | .connected and .paired and .trusted)'
+
+qst case "Bluetooth displays a PIN or a changing passkey count until cancelled"
+qst bluetooth add 11:22:33:44:55:06 Keyboard input-keyboard display
+qst bluetooth add 11:22:33:44:55:07 Keypad input-keyboard progress
+open bluetooth
+qst expect 'Failed to pair.*Pairing cancelled'
+qst click ControlsPanel:row:Keyboard
+qst wait '.controls.bluetooth.request.pin == "0042" and .controls.bluetooth.request.shown'
+qst click ControlsPanel:pair-dismiss
+qst wait '.controls.bluetooth | .request == null and .devices[0].note == null'
+qst click ControlsPanel:row:Keypad
+qst wait '.controls.bluetooth.request | .passkey == 42 and .shown'
+qst key Escape
+qst wait '.controls.bluetooth | .request == null and .devices[1].note == null'
+
+qst case "Bluetooth display pairing succeeds without Cancel and passkey progress keeps the same prompt"
+qst bluetooth add 11:22:33:44:55:06 Keyboard input-keyboard display
+qst bluetooth add 11:22:33:44:55:07 Keypad input-keyboard progress
+open bluetooth
+qst click ControlsPanel:row:Keyboard
+qst wait '.controls.bluetooth.request.pin == "0042" and .controls.bluetooth.request.shown'
+qst bluetooth complete 11:22:33:44:55:06
+qst wait '.controls.bluetooth | .request == null and .devices[0].connected'
+qst click ControlsPanel:row:Keypad
+qst wait '.controls.bluetooth.request | .entered == 0 and .shown and (.message | contains("000042"))'
+request=$(qst state '.controls.bluetooth.request.id')
+for n in 2 5; do
+  qst bluetooth incoming 11:22:33:44:55:07 "entered:$n"
+  qst wait ".controls.bluetooth.request | .entered == $n and (.message | contains(\"000042  ($n/6)\"))"
+  [ "$(qst state '.controls.bluetooth.request.id')" = "$request" ] || exit 1
+done
+qst bluetooth complete 11:22:33:44:55:07
+qst wait '.controls.bluetooth | .request == null and all(.devices[]; .connected and .trusted)'
+qst bluetooth agent-log wait 'length == 4 and all(.ok and .signature == "")'
+
+qst case "Bluetooth dismissed progress cannot interrupt another device's PIN"
+qst wait '.controls.bluetooth.registered'
+qst bluetooth incoming 11:22:33:44:55:09 entered:0
+qst wait '.controls.bluetooth.request.shown'
+qst click ControlsPanel:pair-dismiss
+qst wait '.controls.bluetooth.request == null'
+qst bluetooth incoming 11:22:33:44:55:10 pin
+qst wait '.controls.bluetooth.request.focused'
+qst type 12
+qst wait '.field == "12"'
+qst bluetooth incoming 11:22:33:44:55:09 entered:4
+qst bluetooth agent-log wait 'length == 3 and .[2].method == "DisplayPasskey" and .[2].ok'
+qst wait '.controls.bluetooth.request.focused and .controls.bluetooth.request.address == "11:22:33:44:55:10" and .field == "12"'
+qst type 34
+qst key Return
+qst bluetooth agent-log wait '.[1].reply == "1234"'
+qst bluetooth incoming 11:22:33:44:55:09 display
+qst wait '.controls.bluetooth.request.pin == "0042"'
+
+qst case "incoming Bluetooth pairing opens the menu even for an unnamed device and service authorization can be declined"
+qst bluetooth add 11:22:33:44:55:08 ""
+qst wait '.controls.bluetooth.registered'
+qst bluetooth incoming 11:22:33:44:55:08 authorize
+qst wait '.panel == "controls:DP-1" and .controls.menu == "bluetooth" and .controls.open.first == ["11:22:33:44:55:08"] and .controls.bluetooth.request.shown'
+qst click ControlsPanel:pair-allow
+qst wait '.controls.bluetooth | .request == null and .devices[0].paired'
+qst bluetooth incoming 11:22:33:44:55:08 service
+qst wait '.controls.bluetooth.request | .message == "Allow Audio Sink?" and .shown'
+qst click ControlsPanel:pair-dismiss
+qst wait '.controls.bluetooth.request == null'
+qst bluetooth incoming 11:22:33:44:55:08 service
+qst wait '.controls.bluetooth.request.shown'
+qst click ControlsPanel:pair-allow
+qst wait '.controls.bluetooth.request == null'
+qst bluetooth agent-log wait '[.[] | select(.method == "AuthorizeService")] | length == 2 and .[0].error_name == "org.bluez.Error.Rejected" and .[1].ok'
+
+qst case "Bluetooth pairing deadline cancels an unanswered request"
+qst bluetooth add 11:22:33:44:55:09 Keyboard input-keyboard pin
+qst ipc probe pairingTimeout 0 > /dev/null
+qst wait '.controls.bluetooth.timeout == 100'
+qst ipc probe pairingTimeout 60000 > /dev/null
+qst wait '.controls.bluetooth.timeout == 55000'
+qst ipc probe pairingTimeout 1500 > /dev/null
+open bluetooth
+qst expect 'Failed to pair.*Canceled'
+qst click ControlsPanel:row:Keyboard
+qst wait '.controls.bluetooth.request.focused'
+qst wait '.controls.bluetooth | .request == null and .devices[0].note == "Pairing failed"'
+qst bluetooth agent-log wait 'length == 1 and .[0].error_name == "org.bluez.Error.Canceled"'
+
+qst case "Bluetooth gives up on switching menus even before the request arrives and leaves a Wi-Fi password alone"
+qst bluetooth add 11:22:33:44:55:09 Keyboard input-keyboard delayed
+qst bluetooth add 11:22:33:44:55:10 Phone phone confirm
+open bluetooth
+qst expect 'Failed to pair.*Pairing cancelled'
+qst click ControlsPanel:row:Phone
+qst wait '.controls.bluetooth.request.shown'
+qst click ControlsPanel:menu:wifi
+qst wait '.controls.menu == "wifi" and .controls.bluetooth.request == null'
+qst click ControlsPanel:menu:bluetooth
+qst wait '.controls.menu == "bluetooth" and .controls.readyRows[0] == "Keyboard"'
+qst click ControlsPanel:row:Keyboard
+qst wait '.controls.bluetooth.devices[0].note == "Pairing…"'
+qst click ControlsPanel:menu:wifi
+qst wait '.controls.menu == "wifi" and .controls.bluetooth.devices[0].note == null'
+qst bluetooth deliver 11:22:33:44:55:09
+qst wait '.controls.menu == "wifi" and .controls.bluetooth.request == null and (.controls.readyRows | index("Hvit_Monster") != null)'
+qst click ControlsPanel:row:Hvit_Monster
+qst wait '.controls.network.asking == "Hvit_Monster" and .focused == "ControlsPanel/QQuickTextInput"'
+qst type keep
+qst wait '.field == "keep"'
+qst bluetooth incoming 11:22:33:44:55:09 authorize
+qst bluetooth agent-log wait 'length == 2 and all(.error_name == "org.bluez.Error.Canceled")'
+qst wait '.controls.menu == "wifi" and .field == "keep" and .controls.bluetooth.request == null'
 
 qst case "a paired device that fails to connect says so, though discovery finds another meanwhile"
 qst bluetooth add 11:22:33:44:55:04 "JBL Flip" audio-speaker crowded paired
@@ -469,6 +635,7 @@ qst click "ControlsPanel:row:JBL Flip"
 qst wait '(.controls.bluetooth.devices | map(.name) | index("Soundcore 2")) and (.controls.bluetooth.devices | map(select(.name == "JBL Flip"))[0].note == "Couldn'"'"'t connect")'
 
 qst case "clicks on a device still connecting do nothing, as Quickshell cannot cancel one, and it connects"
+# alone: both clicks must arrive before the fake finishes connecting after 1.5 s
 qst bluetooth add 11:22:33:44:55:05 "Slow Speaker" audio-speaker slow paired
 open bluetooth
 qst wait '.controls.bluetooth.devices | map(select(.name == "Slow Speaker"))[0].paired'
@@ -877,7 +1044,10 @@ qst wait '.controls.media.tint.card != null and .controls.media.tint.accent != "
 qst wait '(.controls.media.tint.card[1:3] | ascii_downcase) > (.controls.media.tint.card[5:7] | ascii_downcase)'
 qst player remove spotify
 qst player add paper Paper Playing "$QS_TEST_DIR/cover-paper.svg"
-qst wait '.controls.media.identity == "Paper" and .controls.media.tint.card != null and .controls.media.tint.accent == ""'
+paper='.controls.media.identity == "Paper" and .controls.media.tint.card != null and .controls.media.tint.accent == ""'
+qst wait "$paper"
+# Quickshell asks for Position again 100 ms after playback starts; tearing the player down then loses the reply.
+qst stays "$paper" 0.2
 qst player remove paper
 qst player add radio Radio Playing
 qst wait '.controls.media.identity == "Radio" and .controls.media.tint == null'
@@ -1002,4 +1172,7 @@ qst player add moving Moving Playing "" '{"artEvery": 200}'
 qst wait '.controls.media.identity == "Moving"' 10
 qst stays '.panel == "center:DP-1"' 3
 # One download at a time, each cover asked for once: never a pile of curls behind the addresses.
-[ "$(qst actions | grep -c '^curl .*127\.0\.0\.1:9/')" -le 20 ] || { qst actions | grep -c curl; echo "the covers were asked for more than they changed"; exit 1; }
+qst actions | awk '/^curl / && match($0, /127\.0\.0\.1:9\/cover-[0-9]+\.png/) {
+  url = substr($0, RSTART, RLENGTH)
+  if (seen[url]++) { print "cover requested twice: " url; exit 1 }
+}'

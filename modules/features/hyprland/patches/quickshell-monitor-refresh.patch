@@ -1,0 +1,25 @@
+--- a/src/wayland/hyprland/ipc/connection.hpp
++++ b/src/wayland/hyprland/ipc/connection.hpp
+@@ -143,2 +143,3 @@
+ 	bool requestingMonitors = false;
++	bool monitorsChanged = false;
+ 	bool requestingWorkspaces = false;
+--- a/src/wayland/hyprland/ipc/connection.cpp
++++ b/src/wayland/hyprland/ipc/connection.cpp
+@@ -292,2 +292,3 @@
+ 	} else if (event->name == "monitoraddedv2") {
++		this->monitorsChanged = true;
+ 		auto args = event->parseView(3);
+@@ -318,2 +319,3 @@
+ 	} else if (event->name == "monitorremoved") {
++		this->monitorsChanged = true;
+ 		const auto& mList = this->mMonitors.valueList();
+@@ -822,2 +824,3 @@
+ 	this->requestingMonitors = true;
++	this->monitorsChanged = false;
+ 
+@@ -825,2 +828,4 @@
+ 		this->requestingMonitors = false;
++		// A reply older than a hotplug would remove the newly added monitor.
++		if (this->monitorsChanged) return this->refreshMonitors(canCreate);
+ 		if (!success) return;

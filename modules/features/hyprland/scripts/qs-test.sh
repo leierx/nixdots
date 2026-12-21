@@ -71,7 +71,8 @@ usage: qs-test COMMAND
   player add NAME [IDENTITY] [STATUS] [ART] [JSON]   an MPRIS player (tests/mpris.py), ART an image file for its cover, JSON more of its parameters; status NAME Playing|Paused|Stopped, remove NAME, clear
   battery PERCENT [STATE [SECONDS]]   the session's UPower battery (charging, discharging, full, pending), or remove
   bluetooth SUB ...     the session's BlueZ (tests/bluez.py): start|stop|kill (mid-call), adapter add|remove, remove ADDRESS,
-                        add ADDRESS NAME [ICON] [ok|pin|fail|slow|crowded] [paired] [connected] [BATTERY]
+                        add ADDRESS NAME [ICON] [ok|delayed|pin|passkey|confirm|display|progress|fail|slow|crowded] [paired] [connected] [BATTERY]
+                        incoming ADDRESS authorize|service|pin|display|entered:N, complete|deliver ADDRESS, release|fail-registration, agent-log [clear|wait JQ]
   backlight NAME VALUE [MAX]    set a fake backlight (max 100) and announce it as udev does; NAME remove unplugs it
   camera open|close NAME [DEV]  a process named NAME holding a fake camera (video0) open; add|remove DEV
                         add DEV locked plugs one in root's alone, as devtmpfs makes it; unlock DEV is udev handing it on
@@ -596,11 +597,11 @@ pw_start() {
   (
     enter
     for _ in $(seq 500); do
-      # wpctl can hang on a server still coming up.
-      timeout 2 wpctl inspect @DEFAULT_AUDIO_SINK@ > /dev/null 2>&1 && timeout 2 wpctl inspect @DEFAULT_AUDIO_SOURCE@ > /dev/null 2>&1 && break
+      # The default sink can disappear between inspect and set-volume while WirePlumber starts.
+      timeout 2 wpctl inspect @DEFAULT_AUDIO_SOURCE@ > /dev/null 2>&1 && timeout 5 wpctl set-volume @DEFAULT_AUDIO_SINK@ 0.64 2>> "$T/wireplumber.log" && exit 0
       sleep 0.02
     done
-    timeout 5 wpctl set-volume @DEFAULT_AUDIO_SINK@ 0.64
+    exit 1
   ) || die "PipeWire did not start, see $T/pipewire.log and $T/wireplumber.log"
 }
 
@@ -770,13 +771,36 @@ bluetooth() {
         *) die "bluetooth adapter add|remove [NAME]" ;;
       esac
       ;;
-    # ADDRESS NAME [ICON] [ok|pin|fail|slow|crowded] [paired] [connected] [BATTERY]
+    agent-log)
+      case ${1:-} in
+        "") bluez GetAgentLog ;;
+        clear) bluez ClearAgentLog > /dev/null ;;
+        wait)
+          local deadline log
+          ms
+          deadline=$((REPLY + 5000))
+          while :; do
+            log=$(bluez GetAgentLog)
+            if jq -e "$2" <<< "$log" > /dev/null; then return; fi
+            ms
+            [ "$REPLY" -lt "$deadline" ] || die "agent log did not match $2: $log"
+            sleep 0.05
+          done
+          ;;
+        *) die "bluetooth agent-log [clear|wait JQ]" ;;
+      esac
+      ;;
+    release) bluez ReleaseAgent > /dev/null ;;
+    fail-registration) bluez FailRegistration > /dev/null ;;
+    deliver) bluez DeliverPair "string:$1" > /dev/null ;;
+    complete) bluez CompletePair "string:$1" > /dev/null ;;
+    incoming) bluez Incoming "string:$1" "string:$2" > /dev/null ;;
     add)
-      [ $# -ge 2 ] || die "bluetooth add ADDRESS NAME [ICON] [ok|pin|fail|slow|crowded] [paired] [connected] [BATTERY]"
+      [ $# -ge 2 ] || die "bluetooth add ADDRESS NAME [ICON] [ok|delayed|pin|passkey|confirm|display|progress|fail|slow|crowded] [paired] [connected] [BATTERY]"
       bluez AddFullDevice string:hci0 "string:$1" "string:$2" "string:${3:-audio-headset}" "string:${4:-ok}" "boolean:$([ "${5:-}" = paired ] && echo true || echo false)" "boolean:$([ "${6:-}" = connected ] && echo true || echo false)" "int32:${7:--1}" > /dev/null
       ;;
     remove) bluez RemoveFullDevice string:hci0 "string:$1" > /dev/null ;;
-    *) die "bluetooth start|stop|kill|adapter add|remove|add ADDRESS NAME ...|remove ADDRESS" ;;
+    *) die "bluetooth start|stop|kill|adapter add|remove|add ADDRESS NAME ...|remove ADDRESS|incoming ADDRESS authorize|service|pin|entered:N|complete ADDRESS|deliver ADDRESS|release|fail-registration|agent-log [clear|wait JQ]" ;;
   esac
 }
 
@@ -1284,7 +1308,8 @@ wait_for() {
       state_slice "$filter"
       exit 1
     fi
-    sleep 0.1
+    # Only the bar at startup settled sooner on a shorter poll; elsewhere it just cost more snapshots.
+    if [ "${wait_kind:-}" = reset:bar ]; then sleep 0.05; else sleep 0.1; fi
   done
 }
 

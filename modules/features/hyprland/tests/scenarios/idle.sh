@@ -6,8 +6,10 @@ dims() { jq -e "any(.moved[]; .label | startswith(\"Idle/\")) and all(.moved[] |
 
 qst case "the dim darkens every screen steadily to its depth and stays there"
 # alone: a frame dropped on a loaded machine reads as a jump
-# The status button settled first: a symbol coming in moves the rest.
-qst wait 'all(.status[]; .glyphs | index("vpn"))'
+# The status button still eases to its final width after the last symbol arrives.
+settled='(.status | length) == 2 and all(.status[]; (.glyphs | index("vpn")) and (.opaque | sort) == (.glyphs | sort))'
+qst wait "$settled"
+qst stays "$settled" 0.3
 qst motion start
 qst ipc idle fade 1 0.4
 qst wait "$(shown 2)"

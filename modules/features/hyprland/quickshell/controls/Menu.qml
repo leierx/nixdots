@@ -57,7 +57,29 @@ Rectangle {
       const asking = Net.vpnAsking === vpn.uuid;
       return { key: vpn.uuid, glyph: Symbols.vpn, title: Names.clean(vpn.name), toggle: vpn.active, note: busy === "up" || vpn.state === "activating" ? "Connecting…" : busy === "down" ? "Disconnecting…" : asking ? Net.vpnError || "Password needed" : "", bad: asking && Net.vpnError !== "", asking, target: vpn };
     });
-    if (key === "bluetooth") return menuBox.stable("bluetooth", BluetoothDevices.devices.map(device => ({ key: device.address, glyph: BluetoothDevices.glyph(device), title: BluetoothDevices.name(device), current: device.connected, tick: false, busy: BluetoothDevices.busy(device), note: BluetoothDevices.note(device), bad: (BluetoothDevices.failures[device.address] ?? "") !== "", battery: device.connected && device.batteryAvailable ? device.battery : -1, link: device.connected ? "connected" : device.paired ? "paired" : "", target: device })));
+    if (key === "bluetooth") {
+      const request = BluetoothDevices.pairingRequest;
+      const rows = BluetoothDevices.devices.map(device => {
+        const asking = device.dbusPath === request?.devicePath;
+        return {
+          key: device.dbusPath,
+          request: asking ? request : null,
+          glyph: BluetoothDevices.glyph(device),
+          title: BluetoothDevices.name(device),
+          current: device.connected,
+          tick: false,
+          busy: BluetoothDevices.busy(device),
+          note: asking ? device.address : BluetoothDevices.note(device),
+          bad: !asking && (BluetoothDevices.failures[device.dbusPath] ?? "") !== "",
+          asking,
+          battery: device.connected && device.batteryAvailable ? device.battery : -1,
+          link: device.connected ? "connected" : device.paired ? "paired" : "",
+          target: device
+        };
+      });
+      if (request && !rows.some(row => row.asking)) rows.push({ key: request.devicePath, request, glyph: Symbols.bluetooth, title: request.deviceAddress, asking: true });
+      return menuBox.stable("bluetooth", rows);
+    }
     if (key === "sound") {
       const devices = (backend, side, other) => backend.devices.map(device => {
         const kind = Devices.kind(device.props, side === "input", other.hardware.has(device.props?.["device.id"]));
@@ -81,7 +103,7 @@ Rectangle {
       if (row.asking) Net.vpnAsking = "";
       else Net.toggleVpn(row.key);
     } else if (key === "bluetooth") {
-      BluetoothDevices.choose(row.target);
+      if (!row.asking) BluetoothDevices.choose(row.target);
     } else if (row.side && !row.current) {
       (row.side === "output" ? Volume : Microphone).choose(row.target);
     }
@@ -95,8 +117,7 @@ Rectangle {
   readonly property int headingHeight: 28
   // A row asking for a password: its own row and the field under it.
   readonly property int askingHeight: 2 * rowHeight + 12
-  // A hidden network's: its name over that.
-  readonly property int hiddenHeight: askingHeight + rowHeight + Theme.basePadding
+  readonly property int tallPromptHeight: askingHeight + rowHeight + Theme.basePadding
   // Night light's menu is its strength rather than a list.
   readonly property bool tint: key === "night"
   readonly property var all: key === "wifi" ? settled : tint ? [] : Keep.keep(menuBox.kept, menuBox.rows(key), "key")
@@ -113,6 +134,28 @@ Rectangle {
     // A heading only over rows that matched.
     return kept.filter((row, i) => !row.heading || (kept[i + 1] && !kept[i + 1].heading));
   }
+  readonly property int pairingIndex: key === "bluetooth" ? shown.findIndex(row => row.asking) : -1
+
+  function showPairing(): void {
+    if (pairingIndex < 0) return;
+    list.positionViewAtIndex(pairingIndex, ListView.Contain);
+    const row = list.itemAtIndex(pairingIndex);
+    if (row) menuBox.reveal(row);
+  }
+
+  onPairingIndexChanged: {
+    Qt.callLater(menuBox.showPairing);
+    if (pairingIndex >= 0) settledPairing.restart();
+  }
+
+  // A short screen's outer scroller only reaches its full range after the slot unfolds.
+  Timer {
+    id: settledPairing
+
+    interval: Theme.menuTime + Theme.popupTime
+    onTriggered: menuBox.showPairing()
+  }
+
   readonly property string title: ({ wifi: "Wi-Fi", vpn: "VPN", bluetooth: "Bluetooth", sound: "Sound", night: "Night Light" })[key] ?? key
   readonly property var toggle: Controls.toggles.find(toggle => toggle.key === key) ?? null
   readonly property string glyph: toggle?.glyph ?? (Volume.present ? Volume.glyph : Symbols.volumeOff)
@@ -134,12 +177,22 @@ Rectangle {
     else BluetoothDevices.settings();
   }
 
+  // Held in a QML property so Qt clears it if the delegate is destroyed before Qt.callLater runs.
+  property Item pendingReveal: null
+
+  function flushReveal(): void {
+    const item = menuBox.pendingReveal;
+    menuBox.pendingReveal = null;
+    if (item) menuBox.wantsInView(item);
+  }
+
   // An asking row grows; it is kept whole in view.
   function reveal(item: Item): void {
     const bottom = item.y + item.height;
     if (bottom > list.contentY + list.height) list.contentY = Math.min(bottom - list.height, list.contentHeight - list.height);
     if (item.y < list.contentY) list.contentY = item.y;
-    Qt.callLater(menuBox.wantsInView, item);
+    menuBox.pendingReveal = item;
+    Qt.callLater(menuBox.flushReveal);
   }
 
   // Once a frame has shown it: the rows it opens with are there at once, at its full height, so the slot eases to that rather than chasing it.
@@ -152,7 +205,7 @@ Rectangle {
   }
 
   implicitHeight: chrome + (tint ? rowHeight : Math.max(list.contentHeight, rowHeight))
-  height: Math.min(implicitHeight, Math.max(chrome + 4 * rowHeight + (all.some(row => row.hidden) ? hiddenHeight : all.some(row => row.asking) ? askingHeight : rowHeight), limit))
+  height: Math.min(implicitHeight, Math.max(chrome + 4 * rowHeight + (all.some(row => row.hidden || row.request) ? tallPromptHeight : all.some(row => row.asking) ? askingHeight : rowHeight), limit))
 
   // Its viewport follows its rows, so the footer under them moves rather than jumps.
   Behavior on height {
@@ -312,6 +365,8 @@ Rectangle {
         anchors.fill: parent
         visible: !menuBox.tint
         interactive: contentHeight > height
+        // A scan can drop rows while Qt still incubates them offscreen (QTBUG-86578).
+        cacheBuffer: 0
         boundsBehavior: Flickable.StopAtBounds
         clip: true
         // No current row: one would take the keyboard from a password field as the rows move.
@@ -327,14 +382,17 @@ Rectangle {
           id: row
 
           required property var modelData
-          readonly property bool asking: modelData.asking ?? false
-          readonly property string askAgain: asking ? (modelData.note ?? "") : ""
+          readonly property bool asking: row.modelData.asking ?? false
+          readonly property string askAgain: row.asking ? (row.modelData.note ?? "") : ""
+          readonly property bool pairing: menuBox.key === "bluetooth" && row.asking
+          readonly property bool networkPrompt: row.asking && !row.pairing
+          property bool hadFocus: false
           readonly property bool sound: menuBox.key === "sound"
-          readonly property bool heading: modelData.heading ?? false
-          readonly property bool hidden: modelData.hidden ?? false
+          readonly property bool heading: row.modelData.heading ?? false
+          readonly property bool hidden: row.modelData.hidden ?? false
 
           // Its own height, eased as it asks and stops; and how far it has come in, height first, then the fade.
-          property real natural: row.heading ? menuBox.headingHeight + (row.modelData.gap ? Theme.basePadding : 0) : row.hidden ? menuBox.hiddenHeight : row.asking ? menuBox.askingHeight : menuBox.rowHeight
+          property real natural: row.heading ? menuBox.headingHeight + (row.modelData.gap ? Theme.basePadding : 0) : row.hidden || row.pairing ? menuBox.tallPromptHeight : row.asking ? menuBox.askingHeight : menuBox.rowHeight
           property real grown: 1
 
           Behavior on natural {
@@ -406,15 +464,23 @@ Rectangle {
           }
 
           width: ListView.view.width
-          height: natural * grown
+          height: row.natural * row.grown
           clip: true
           radius: Theme.menuItemRadius
-          color: asking ? Theme.menuHoverBg : "transparent"
-          onHeightChanged: if (asking) Qt.callLater(menuBox.reveal, row)
-          onAskingChanged: if (asking) (hidden ? networkName : password).input.forceActiveFocus()
+          color: row.asking ? Theme.menuHoverBg : "transparent"
+          onPairingChanged: {
+            if (!row.pairing && row.hadFocus) {
+              row.hadFocus = false;
+              Qt.callLater(() => {
+                if (Controls.open && Controls.menu === "bluetooth" && row?.modelData?.target && !BluetoothDevices.pairingRequest) deviceRow.forceActiveFocus();
+              });
+            }
+          }
+          onHeightChanged: if (row.asking) Qt.callLater(menuBox.reveal, row)
+          onNetworkPromptChanged: if (row.networkPrompt) (row.hidden ? networkName : password).input.forceActiveFocus()
           // Asked again after a wrong one, the field at fault takes the keyboard back for the next try.
-          onAskAgainChanged: if (asking) (hidden && askAgain === "Name too long" ? networkName : password).input.forceActiveFocus()
-          Component.onCompleted: if (asking) (hidden ? networkName : password).input.forceActiveFocus()
+          onAskAgainChanged: if (row.networkPrompt) (row.hidden && row.askAgain === "Name too long" ? networkName : password).input.forceActiveFocus()
+          Component.onCompleted: if (row.networkPrompt) (row.hidden ? networkName : password).input.forceActiveFocus()
 
           Text {
             x: Theme.padding
@@ -429,6 +495,8 @@ Rectangle {
           }
 
           ListRow {
+            id: deviceRow
+
             visible: !row.heading
             width: parent.width
             areaName: `row:${row.modelData.title}`
@@ -523,8 +591,20 @@ Rectangle {
             onAccepted: password.input.forceActiveFocus()
           }
 
+          Loader {
+            active: row.pairing
+            onActiveFocusChanged: if (row.pairing && row.modelData.request?.active) row.hadFocus = activeFocus
+            x: Theme.padding
+            y: menuBox.rowHeight + Theme.baseMargin
+            width: parent.width - 2 * Theme.padding
+            sourceComponent: Pairing {
+              request: row.modelData.request ?? null
+              onReveal: menuBox.reveal(row)
+            }
+          }
+
           Row {
-            visible: row.asking
+            visible: row.networkPrompt
             x: Theme.padding
             y: menuBox.rowHeight + Theme.baseMargin + (row.hidden ? networkName.height + Theme.basePadding : 0)
             width: parent.width - 2 * Theme.padding

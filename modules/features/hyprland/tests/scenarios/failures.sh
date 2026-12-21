@@ -10,6 +10,26 @@ reopens() {
 
 notified() { qst wait "any(.history[]; .summary == \"$1\")"; }
 
+hung_helper() {
+  hung=$(mktemp -p "$QS_TEST_DIR")
+  trap 'rm -f -- "$hung" "$hung.pipe" "$hung.term"' EXIT
+  mkfifo "$hung.pipe"
+  cat > "$hung" <<'EOF'
+#!/bin/sh
+trap 'date +%s%3N >> "$0.term"' TERM
+exec 3<>"$0.pipe"
+echo ready
+while :; do read -r line <&3; done
+EOF
+  chmod +x "$hung"
+}
+
+start_child() {
+  hung_helper
+  qst ipc probe startChild "$hung" "$1"
+  qst wait '.child.ready and .child.running'
+}
+
 qst case "a clipboard whose cliphist fails, or is not installed, says so"
 qst fail cliphist exit
 qst ipc panels open clipboard > /dev/null
@@ -83,6 +103,76 @@ qst wait 'any(.history[]; .summary == "hyprctl binds -j") and .panel == ""' 10
 qst fail hyprctl off
 reopens shortcuts
 
+qst case "a command that ignores SIGTERM gets its grace period, then is killed"
+# alone: compare the helper's SIGTERM timestamp with the exit signal, not notification delivery.
+hung_helper
+qst ipc probe chain "$hung" "" > /dev/null
+qst wait ".notifications == 1 and .history[0].summary == \"$hung\" and .history[0].body == \"no answer in 10 s\"" 16
+term=$(<"$hung.term")
+[[ $term =~ ^[0-9]+$ ]] || { echo "invalid SIGTERM timestamp: $term"; exit 1; }
+elapsed=$(( $(qst state .commandExit) - term ))
+(( elapsed >= 1800 && elapsed < 3000 )) || { echo "exited $elapsed ms after SIGTERM"; exit 1; }
+
+qst case "exec replaces a missing program even before startup fails"
+qst expect 'Process failed to start'
+qst ipc probe replaceMissing
+qst wait '.child | .starts == 1 and (.running | not) and .code == 0'
+
+qst case "exec replaces a child ignoring SIGTERM after grace without timing out"
+start_child 300
+qst ipc probe replaceChild
+qst wait '.child | .starts == 2 and (.running | not) and .code == 0 and .expirations == 0' 2
+test -s "$hung.term"
+
+qst case "exec from timedOut sends SIGTERM once and runs the replacement"
+# Starting with zero grace exposes a premature stop even if two SIGTERMs would coalesce.
+start_child 0
+qst ipc probe expireChild true
+qst wait '.child | .starts == 2 and (.running | not) and .code == 0 and .expirations == 1' 2
+test "$(wc -l < "$hung.term")" = 1
+
+qst case "a replacement outlives the previous child's grace period"
+start_child 400
+qst ipc probe restartChild
+qst wait '.child.starts == 2'
+qst stays '.child.running' 0.8
+qst ipc probe endGrace
+qst ipc probe stopChild
+qst wait '.child.running | not'
+
+qst case "timeout cancels a queued restart"
+start_child 200
+qst ipc probe queueChild
+qst wait '.child | .expirations == 1 and (.running | not)'
+qst stays '.child.starts == 1' 0.5
+
+qst case "zero grace kills immediately without SIGTERM"
+# alone: measure the time between timeout and exit.
+start_child 0
+qst ipc probe expireChild false
+qst wait '.child | .expirations == 1 and (.running | not) and .exitedAt - .expiredAt < 300'
+test ! -e "$hung.term"
+
+qst case "changing timeout during a manual stop never reports expiry"
+start_child 400
+qst ipc probe stopChild
+qst wait '.child | (.running | not) and .expirations == 0' 2
+test -s "$hung.term"
+
+qst case "setting active grace to zero kills the expired child immediately"
+start_child 10000
+qst ipc probe expireChild false
+qst wait '.child | .expirations == 1 and .running'
+qst ipc probe endGrace
+qst wait '.child.running | not' 2
+
+qst case "disabling timeout during a run cancels it until enabled again"
+start_child 200
+qst ipc probe disableTimeout
+qst stays '.child.running and .child.expirations == 0' 0.6
+qst ipc probe expireChild false
+qst wait '.child | .expirations == 1 and (.running | not)' 2
+
 qst case "the shortcuts with no binds to show say so rather than open on nothing"
 qst fail hyprctl 'say=[]' 'binds*'
 qst ipc panels open shortcuts > /dev/null
@@ -109,14 +199,14 @@ qst case "wpctl never answering: the input picked through it says so, and the ne
 qst fail wpctl hang 'set-default*'
 qst ipc panels open controls:DP-1 > /dev/null
 qst ipc controls menu sound > /dev/null
-qst wait '.panel == "controls:DP-1" and .controls.menu == "sound"'
+qst wait '.panel == "controls:DP-1" and .controls.menu == "sound" and .controls.opened and (.microphone.inputs | index("Noise Cancelling"))'
 # A virtual input is set through wpctl; Quickshell takes only plain ones.
 qst click "ControlsPanel:Noise Cancelling"
 qst wait 'any(.history[]; .summary == "Input")' 15
 qst fail wpctl off
 qst ipc panels open controls:DP-1 > /dev/null
 qst ipc controls menu sound > /dev/null
-qst wait '.panel == "controls:DP-1" and .controls.menu == "sound"'
+qst wait '.panel == "controls:DP-1" and .controls.menu == "sound" and .controls.opened'
 qst click "ControlsPanel:Noise Cancelling"
 qst wait '.microphone.input == "Noise Cancelling"' 10
 
@@ -196,7 +286,9 @@ qst wait 'any(.history[]; .summary == "Copying the clip")' 10
 warnings=$(grep -acE '(Writing|Write of) .* failed' "$QS_TEST_DIR/qs.log")
 [ "$warnings" -le 60 ] || { echo "$warnings warnings for one locked directory"; exit 1; }
 chmod -R u+w "$state" "$cache"
-notify-send -a Late "once it can"
+# Critical has its own quota; the flood above can still be using all of the normal one.
+notify-send -u critical -a Late "once it can"
+qst wait 'any(.history[]; .summary == "once it can")'
 for _ in $(seq 40); do [ -s "$state/notification-history.json" ] && jq -e 'any(.notifications[]; .summary == "once it can")' "$state/notification-history.json" > /dev/null && break; qst stays true 0.1; done
 jq -e 'any(.notifications[]; .summary == "once it can")' "$state/notification-history.json" > /dev/null
 

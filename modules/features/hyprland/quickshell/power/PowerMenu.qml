@@ -105,7 +105,10 @@ Popover {
   Item {
     id: backdrop
 
-    anchors.fill: parent
+    anchors.centerIn: parent
+    width: Math.max(parent.width, tiles.implicitWidth + 48)
+    height: Math.max(parent.height, 600)
+    scale: Math.min(parent.width / width, parent.height / height)
     opacity: root.shown
     focus: true
 
@@ -155,6 +158,8 @@ Popover {
         spacing: 22
 
         RowLayout {
+          id: tiles
+
           Layout.alignment: Qt.AlignHCenter
           spacing: 18
 

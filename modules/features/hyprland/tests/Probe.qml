@@ -1,5 +1,6 @@
 import QtQuick
 import Quickshell
+import Quickshell.Bluetooth
 import Quickshell.Hyprland
 import Quickshell.Io
 import Quickshell.Services.SystemTray
@@ -96,6 +97,33 @@ Scope {
       visit(window.contentItem, 1);
       return { window, items, type: name, screen: window.screen?.name ?? "" };
     });
+  }
+
+  BluetoothAgent {
+    id: standby
+    enabled: false
+  }
+
+  function pairing(request: var): var {
+    if (!request) return null;
+    const result = { id: probe.addressOf(request), shown: false, focused: false, resolved: !!request.device, path: request.devicePath, address: request.deviceAddress, kind: request.kind, pin: request.pinCode, passkey: request.passkey, entered: request.entered, uuid: request.uuid };
+    for (const entry of windows()) for (const { item } of entry.items) {
+      if (item.objectName !== "pair-prompt" || item.request !== request || !item.enabled) continue;
+      result.shown = true;
+      for (let at = item.parent; at; at = at.parent) {
+        if (!at.clip) continue;
+        const box = item.mapToItem(at, 0, 0, item.width, item.height);
+        if (box.x < -1 || box.x + box.width > at.width + 1 || box.y < -1 || box.y + box.height > at.height + 1) result.shown = false;
+      }
+      for (const child of item.children) {
+        if (child.objectName === "pair-input" && child.visible) result.focused = child.input.activeFocus;
+        for (const button of child.children) {
+          if (button.objectName === "pair-dismiss") result.dismissFocused = button.activeFocus;
+        }
+        if (child.objectName === "pair-message" && child.visible) result.message = child.text;
+      }
+    }
+    return result;
   }
 
   function isText(o: var): bool {
@@ -388,12 +416,45 @@ Scope {
     id: chained
 
     property var next: []
+    property double exitedAt: 0
+
+    onExited: chained.exitedAt = Date.now()
 
     onDone: {
       if (chained.next.length === 0) return;
       chained.command = chained.next;
       chained.next = [];
       chained.running = true;
+    }
+  }
+
+  Process {
+    id: child
+
+    property bool ready: false
+    property bool replaceOnTimeout: false
+    property int starts: 0
+    property int expirations: 0
+    property double expiredAt: 0
+    property double exitedAt: 0
+    property int code: -1
+
+    stdout: SplitParser {
+      onRead: line => child.ready = line === "ready"
+    }
+    onStarted: child.starts++
+    onTimedOut: {
+      child.expirations++;
+      child.expiredAt = Date.now();
+      if (child.replaceOnTimeout) {
+        child.exec(["true"]);
+        child.killGrace = 300;
+        child.timeout = 0;
+      }
+    }
+    onExited: exitCode => {
+      child.exitedAt = Date.now();
+      child.code = exitCode;
     }
   }
 
@@ -454,10 +515,64 @@ Scope {
       return "started";
     }
 
+    function startChild(program: string, grace: int): void {
+      child.killGrace = grace;
+      child.exec([program]);
+    }
+
+    function replaceMissing(): void {
+      child.exec(["qst-missing"]);
+      child.exec(["true"]);
+    }
+
+    function replaceChild(): void {
+      child.timeout = 10000;
+      child.exec(["true"]);
+    }
+
+    function restartChild(): void {
+      child.timeout = 10000;
+      child.exec(child.command);
+      child.signal(9);
+    }
+
+    function expireChild(replace: bool): void {
+      child.replaceOnTimeout = replace;
+      child.timeout = 200;
+    }
+
+    function queueChild(): void {
+      child.timeout = 200;
+      child.running = true;
+    }
+
+    function disableTimeout(): void {
+      child.timeout = 200;
+      child.timeout = 0;
+    }
+
+    function stopChild(): void {
+      child.timeout = 10000;
+      child.running = false;
+      child.timeout = 50;
+    }
+
+    function endGrace(): void {
+      child.killGrace = 0;
+    }
+
     // PROGRAM launched as the shell launches apps.
     function launch(program: string): string {
       Detached.run([program], "");
       return "launched";
+    }
+
+    function standbyAgent(enabled: bool): void {
+      standby.enabled = enabled;
+    }
+
+    function pairingTimeout(ms: int): void {
+      BluetoothDevices.requestTimeout = ms;
     }
 
     function areas(): string {
@@ -483,9 +598,12 @@ Scope {
 
     function state(): string {
       probe.read = true;
+      const visible = probe.windows();
       const failures = Object.create(null);
       for (const [ssid, message] of Net.failures) failures[ssid] = message;
       return JSON.stringify({
+        commandExit: chained.exitedAt,
+        child: { ready: child.ready, running: child.running, starts: child.starts, expirations: child.expirations, expiredAt: child.expiredAt, exitedAt: child.exitedAt, code: child.code },
         panel: Panels.active,
         screens: Quickshell.screens.map(s => ({
           name: s.name,
@@ -522,12 +640,12 @@ Scope {
         })),
         notifications: Notifs.entries.length,
         // What the keyboard is on in a window that has it, by label, and whether its ring shows.
-        focused: (() => { let found = null; for (const entry of probe.windows()) for (const { item } of entry.items) if (item.activeFocus && "activeFocusOnTab" in item && item.activeFocusOnTab) found = probe.label(entry, item); return found; })(),
+        focused: (() => { let found = null; for (const entry of visible) for (const { item } of entry.items) if (item.activeFocus && "activeFocusOnTab" in item && item.activeFocusOnTab) found = probe.label(entry, item); return found; })(),
         // A focused row's title, which its label leaves out.
-        focusedTitle: (() => { let found = null; for (const entry of probe.windows()) for (const { item } of entry.items) if (item.activeFocus && item.activeFocusOnTab && typeof item.title === "string") found = item.title; return found; })(),
+        focusedTitle: (() => { let found = null; for (const entry of visible) for (const { item } of entry.items) if (item.activeFocus && item.activeFocusOnTab && typeof item.title === "string") found = item.title; return found; })(),
         ring: Panels.keyboard,
         // Every piece showing its hover, by label: one left lit after the pointer has gone is the stuck grey.
-        hovered: (() => { const found = []; for (const entry of probe.windows()) for (const { item } of entry.items) if (item.hovered === true && "color" in item) found.push(probe.label(entry, item)); return found; })(),
+        hovered: (() => { const found = []; for (const entry of visible) for (const { item } of entry.items) if (item.hovered === true && "color" in item) found.push(probe.label(entry, item)); return found; })(),
         tooltip: Tooltips.shown ? { text: Tooltips.text, screen: Tooltips.screen, at: [Math.round(Tooltips.target.x + Tooltips.target.width / 2), Math.round(Tooltips.target.y + Tooltips.target.height / 2)] } : null,
         tooltipPending: Tooltips.pending ? Tooltips.pendingText : null,
         history: Notifs.entries.map(e => ({ uid: e.uid, time: e.time.getTime(), app: Notifs.appKey(e), summary: e.summary ?? null, body: e.body, popup: e.popup, checked: e.checked, restored: e.restored ?? false, image: e.image || null, kept: Object.keys(e.kept ?? {}) })),
@@ -543,7 +661,7 @@ Scope {
         })(),
         historyImages: History.images,
         // What the popups and the center draw, by source, loaded.
-        notificationPictures: probe.windows().filter(entry => ["NotificationPopups", "NotificationCenter"].includes(entry.type)).reduce((found, entry) => [...found, ...entry.items.filter(({ item }) => probe.isImage(item) && item.status === Image.Ready).map(({ item }) => String(item.source))], []),
+        notificationPictures: visible.filter(entry => ["NotificationPopups", "NotificationCenter"].includes(entry.type)).reduce((found, entry) => [...found, ...entry.items.filter(({ item }) => probe.isImage(item) && item.status === Image.Ready).map(({ item }) => String(item.source))], []),
         // The shell's minute, as the bar's clock and the calendar take it, and its cache dir.
         now: Qt.formatDateTime(Time.now, "yyyy-MM-dd HH:mm"),
         cache: Quickshell.cachePath(""),
@@ -560,47 +678,49 @@ Scope {
         caps: CapsLock.on,
         caffeine: Caffeine.active,
         // The machine, and whether the control centre's header shows it.
-        machine: { logo: Machine.logo, icon: Machine.icon !== "", hostname: Machine.hostname, uptime: Machine.uptime, header: probe.windows().find(entry => entry.type === "ControlsPanel")?.items.find(({ item }) => "bare" in item)?.item.bare ?? null },
+        machine: { logo: Machine.logo, icon: Machine.icon !== "", hostname: Machine.hostname, uptime: Machine.uptime, header: visible.find(entry => entry.type === "ControlsPanel")?.items.find(({ item }) => "bare" in item)?.item.bare ?? null },
         privacy: { mic: Privacy.mic, screen: Privacy.screenActive ? Privacy.screen : null, camera: Privacy.cameraActive ? Privacy.camera : null },
         controls: {
           menu: Controls.menu,
+          opened: visible.find(entry => entry.type === "ControlsPanel")?.items.some(({ item }) => "mine" in item && item.mine && item.opened === 1) ?? false,
+          readyRows: (visible.find(entry => entry.type === "ControlsPanel")?.items ?? []).filter(({ item, opacity }) => opacity > 0.99 && item.enabled && item.objectName.startsWith("row:")).map(({ item }) => item.objectName.slice(4)),
           // The open menu: its count, and the rows its filter leaves, a few by title.
-          open: (menu => menu ? { count: menu.count, rows: menu.shown.length, first: menu.shown.slice(0, 5).map(row => row.title), sound: menu.key === "sound" ? menu.shown.map(row => row.heading ? `# ${row.title}` : `${row.title} (${row.kind})`) : null } : null)(probe.windows().find(entry => entry.type === "ControlsPanel")?.items.find(({ item }) => "filtering" in item && "shown" in item)?.item ?? null),
+          open: (menu => menu ? { count: menu.count, rows: menu.shown.length, first: menu.shown.slice(0, 5).map(row => row.title), sound: menu.key === "sound" ? menu.shown.map(row => row.heading ? `# ${row.title}` : `${row.title} (${row.kind})`) : null } : null)(visible.find(entry => entry.type === "ControlsPanel")?.items.find(({ item }) => "filtering" in item && "shown" in item)?.item ?? null),
           toggles: Controls.toggles.map(t => ({ key: t.key, subtitle: t.subtitle, on: t.on, unavailable: t.unavailable ?? false })),
           // The open centre's In Use pills, as drawn.
-          inUse: (probe.windows().find(entry => entry.type === "ControlsPanel")?.items ?? []).filter(({ item }) => String(item.toggle?.key ?? "").startsWith("inuse:")).map(({ item }) => item.toggle.subtitle),
+          inUse: (visible.find(entry => entry.type === "ControlsPanel")?.items ?? []).filter(({ item }) => String(item.toggle?.key ?? "").startsWith("inuse:")).map(({ item }) => item.toggle.subtitle),
           network: { present: Net.present, running: Net.running, wifi: Net.wifis.length > 0, cards: Net.wifis.map(d => d.name), wifiOn: Net.wifiOn, scanning: Net.scanning, connected: Net.connected?.name ?? null, networks: Net.networks.map(n => n.name), known: Net.networks.filter(n => n.known).map(n => n.name), asking: Net.asking || null, askingOn: Net.askingOn || null, hidden: Net.hidden ? { ssid: Net.hidden.ssid, error: Net.hidden.error || null, busy: Net.hidden.busy } : null, askError: Net.askError || null, created: Net.created, failures, portal: Net.portal, limited: Net.limited, signIn: Net.signInOffered, relaxed: Net.relaxed || null, wired: Net.wired.map(d => ({ name: d.name, connected: d.connected, link: d.hasLink })) },
           vpns: Net.vpns.map(v => ({ name: v.name, active: v.active, busy: Net.busy(v.uuid) || null })),
           vpnAsking: Net.vpnAsking || null,
-          bluetooth: { present: BluetoothDevices.present, on: BluetoothDevices.on, scanning: BluetoothDevices.scanning, devices: BluetoothDevices.devices.map(d => ({ name: d.name, address: d.address, paired: d.paired, connected: d.connected, trusted: d.trusted, note: BluetoothDevices.note(d) || null, battery: d.batteryAvailable ? Math.round(d.battery * 100) : null })) },
+          bluetooth: { standby: standby.registered, timeout: BluetoothDevices.requestTimeout, registered: BluetoothDevices.registered, request: probe.pairing(BluetoothDevices.pairingRequest), present: BluetoothDevices.present, on: BluetoothDevices.on, scanning: BluetoothDevices.scanning, devices: BluetoothDevices.devices.map(d => ({ name: d.name, address: d.address, paired: d.paired, connected: d.connected, trusted: d.trusted, note: BluetoothDevices.note(d) || null, battery: d.batteryAvailable ? Math.round(d.battery * 100) : null })) },
           night: { present: NightLight.present, on: NightLight.on, temperature: NightLight.temperature },
           media: Media.player ? { title: Media.title, artist: Media.artist, playing: Media.player.isPlaying, identity: Media.player.identity, position: Math.round(Media.player.position), length: Math.round(Media.length), pinned: Media.pinned !== "" ? Media.player.identity : null, switcher: Media.switchable ? Media.live.map(p => p.identity) : [], tint: Media.tint, art: probe.mediaArt()?.width ?? null, artY: probe.mediaArt()?.y ?? null, titleLine: probe.mediaLine("media:title"), artistLine: probe.mediaLine("media:artist") } : null
         },
         tray: SystemTray.items.values.filter(item => item.status !== Status.Passive).map(item => item.id),
         // Each bar's status button, what it shows by name, the glyphs drawn at full opacity, and its battery.
-        status: probe.windows().filter(entry => entry.type === "BarWindow").map(entry => ({ screen: entry.screen, glyphs: entry.items.find(({ item }) => "glyphs" in item && "panel" in item)?.item.glyphs.map(glyph => glyph.name) ?? [], opaque: entry.items.filter(({ item, opacity }) => "leaving" in item && "look" in item && opacity > 0.99).map(({ item }) => item.modelData.name), battery: Power.present ? Power.percent : null })),
+        status: visible.filter(entry => entry.type === "BarWindow").map(entry => ({ screen: entry.screen, glyphs: entry.items.find(({ item }) => "glyphs" in item && "panel" in item)?.item.glyphs.map(glyph => glyph.name) ?? [], opaque: entry.items.filter(({ item, opacity }) => "leaving" in item && "look" in item && opacity > 0.99).map(({ item }) => item.modelData.name), battery: Power.present ? Power.percent : null })),
         // The screens whose clock shows pressed, as its center is open.
-        clocks: probe.windows().filter(entry => entry.type === "BarWindow" && entry.items.some(({ item }) => "screenName" in item && "checked" in item && item.checked)).map(entry => entry.screen),
+        clocks: visible.filter(entry => entry.type === "BarWindow" && entry.items.some(({ item }) => "screenName" in item && "checked" in item && item.checked)).map(entry => entry.screen),
         // Every slider on screen by name, with its range: past 1 while it reaches beyond 100 %.
-        sliders: [].concat(...probe.windows().map(entry => entry.items.filter(({ item }) => "heldMaximum" in item).map(({ item }) => ({ name: item.objectName, value: item.value, span: item.span })))),
+        sliders: [].concat(...visible.map(entry => entry.items.filter(({ item }) => "heldMaximum" in item).map(({ item }) => ({ name: item.objectName, value: item.value, span: item.span })))),
         // The center's groups as drawn, top to bottom: each one's lines in its order, and whether expanded.
-        center: [].concat(...probe.windows().filter(entry => entry.type === "NotificationCenter").map(entry => entry.items.filter(({ item }) => "ordered" in item && "unfolded" in item).map(({ item }) => ({ app: item.newest ? Notifs.appKey(item.newest) : null, y: Math.round(item.y), slid: Math.round(item.slid), expanded: item.expanded, lines: item.ordered.map(e => ({ summary: e.summary, critical: e.critical })) })))),
+        center: [].concat(...visible.filter(entry => entry.type === "NotificationCenter").map(entry => entry.items.filter(({ item }) => "ordered" in item && "unfolded" in item).map(({ item }) => ({ app: item.newest ? Notifs.appKey(item.newest) : null, y: Math.round(item.y), slid: Math.round(item.slid), expanded: item.expanded, lines: item.ordered.map(e => ({ summary: e.summary, critical: e.critical })) })))),
         // Action rows opened past their first two (More), in the center's cards.
-        centerMore: [].concat(...probe.windows().filter(entry => entry.type === "NotificationCenter").map(entry => entry.items.filter(({ item }) => "moreOpen" in item && item.moreOpen))).length,
-        trays: probe.windows().filter(entry => entry.type === "BarWindow").map(entry => {
+        centerMore: [].concat(...visible.filter(entry => entry.type === "NotificationCenter").map(entry => entry.items.filter(({ item }) => "moreOpen" in item && item.moreOpen))).length,
+        trays: visible.filter(entry => entry.type === "BarWindow").map(entry => {
           const tray = entry.items.find(({ item }) => "menuPanel" in item && "menuAnchor" in item)?.item;
           return { screen: entry.screen, shown: tray?.visible ?? false, expanded: tray?.expanded ?? false, more: tray?.more ?? 0, width: Math.round(tray?.implicitWidth ?? 0), scrolls: tray?.scrolls ?? false, offset: Math.round(tray?.offset ?? 0), items: tray ? tray.items.map(item => item.id) : [] };
         }),
         // The tray menu up: its open submenus by label and the row the keyboard is on.
-        trayMenu: (menu => menu ? { path: menu.path, keyed: menu.keyed, selected: menu.level(menu.path.length)?.entries[menu.row]?.text ?? null, scrolled: Math.round(menu.level(menu.path.length)?.offset ?? 0), cards: Array.from({ length: menu.path.length + 1 }, (_, depth) => menu.level(depth)).filter(card => card).map(card => ({ x: Math.round(card.x), y: Math.round(card.y), width: Math.round(card.width), height: Math.round(card.height) })) } : null)(probe.windows().find(entry => entry.type === "TrayMenu")?.window ?? null),
+        trayMenu: (menu => menu ? { path: menu.path, keyed: menu.keyed, selected: menu.level(menu.path.length)?.entries[menu.row]?.text ?? null, scrolled: Math.round(menu.level(menu.path.length)?.offset ?? 0), cards: Array.from({ length: menu.path.length + 1 }, (_, depth) => menu.level(depth)).filter(card => card).map(card => ({ x: Math.round(card.x), y: Math.round(card.y), width: Math.round(card.width), height: Math.round(card.height) })) } : null)(visible.find(entry => entry.type === "TrayMenu")?.window ?? null),
         // The launcher's first ten results by title, best first.
-        results: (probe.windows().map(entry => entry.items.find(({ item }) => "results" in item && "query" in item && "mode" in item)).find(found => found)?.item.results ?? []).slice(0, 10).map(row => row.title ?? row.key ?? null),
+        results: (visible.map(entry => entry.items.find(({ item }) => "results" in item && "query" in item && "mode" in item)).find(found => found)?.item.results ?? []).slice(0, 10).map(row => row.title ?? row.key ?? null),
         // The launcher's selected row by key, which a retitled window keeps.
-        selected: (probe.windows().map(entry => entry.items.find(({ item }) => "results" in item && "query" in item && "mode" in item)).find(found => found)?.item.current?.key ?? null),
+        selected: (visible.map(entry => entry.items.find(({ item }) => "results" in item && "query" in item && "mode" in item)).find(found => found)?.item.current?.key ?? null),
         // The launcher's titles and subtitles marked for what is typed, as styled text, in no order.
-        marked: [].concat(...probe.windows().map(entry => entry.items.filter(({ item }) => "marking" in item && "plain" in item && item.marking && item.plain !== "").map(({ item }) => item.text))),
+        marked: [].concat(...visible.map(entry => entry.items.filter(({ item }) => "marking" in item && "plain" in item && item.marking && item.plain !== "").map(({ item }) => item.text))),
         // The text field being typed into, or else the first one up: the launcher's search.
-        field: (probe.windows().map(entry => entry.items.find(({ item }) => "cursorPosition" in item && "echoMode" in item && item.activeFocus)).find(found => found) ?? probe.windows().map(entry => entry.items.find(({ item }) => "cursorPosition" in item && "echoMode" in item)).find(found => found))?.item.text ?? null,
+        field: (visible.map(entry => entry.items.find(({ item }) => "cursorPosition" in item && "echoMode" in item && item.activeFocus)).find(found => found) ?? visible.map(entry => entry.items.find(({ item }) => "cursorPosition" in item && "echoMode" in item)).find(found => found))?.item.text ?? null,
         // The forecast the center shows: how many hours, the first symbol, and the place.
         weather: { place: Weather.place, hours: Weather.hours.length, now: Weather.now?.symbol ?? null },
         problems: probe.census()

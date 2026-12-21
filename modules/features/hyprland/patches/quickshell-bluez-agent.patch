@@ -1,0 +1,742 @@
+diff --git a/src/bluetooth/CMakeLists.txt b/src/bluetooth/CMakeLists.txt
+index 806ff04..7b13972 100644
+--- a/src/bluetooth/CMakeLists.txt
++++ b/src/bluetooth/CMakeLists.txt
+@@ -16,7 +16,17 @@ qt_add_dbus_interface(DBUS_INTERFACES
+ 	dbus_device
+ )
+ 
++set_source_files_properties(org.bluez.AgentManager.xml PROPERTIES
++	CLASSNAME DBusBluezAgentManagerInterface
++)
++
++qt_add_dbus_interface(DBUS_INTERFACES
++	org.bluez.AgentManager.xml
++	dbus_agentmanager
++)
++
+ qt_add_library(quickshell-bluetooth STATIC
++	agent.cpp
+ 	adapter.cpp
+ 	bluez.cpp
+ 	device.cpp
+@@ -29,6 +39,11 @@ qt_add_qml_module(quickshell-bluetooth
+ 	DEPENDENCIES QtQml
+ )
+ 
++qt_add_resources(quickshell-bluetooth agent_xml
++	PREFIX "/bluetooth"
++	FILES org.bluez.Agent.xml
++)
++
+ install_qml_module(quickshell-bluetooth)
+ 
+ # dbus headers
+diff --git a/src/bluetooth/agent.cpp b/src/bluetooth/agent.cpp
+new file mode 100644
+index 0000000..adb6ea9
+--- /dev/null
++++ b/src/bluetooth/agent.cpp
+@@ -0,0 +1,331 @@
++#include "agent.hpp"
++
++#include <qdbusconnectioninterface.h>
++#include <qdbuspendingreply.h>
++#include <qfile.h>
++#include <qmetaobject.h>
++
++#include "adapter.hpp"
++#include "bluez.hpp"
++#include "dbus_agentmanager.h"
++
++namespace qs::bluetooth {
++
++using Kind = BluetoothPairingKind;
++
++BluetoothPairingRequest::BluetoothPairingRequest(
++    const QDBusMessage& call,
++    Kind::Enum kind,
++    QObject* parent
++): QObject(parent), call(call), kind(kind) {
++	const auto args = call.arguments();
++	this->path = args.first().value<QDBusObjectPath>().path();
++	this->deadline.setSingleShot(true);
++	this->deadline.setTimerType(Qt::PreciseTimer);
++	connect(&this->deadline, &QTimer::timeout, this, &BluetoothPairingRequest::cancel);
++
++	if (kind == Kind::DisplayPinCode) this->pinCode = args.at(1).toString();
++	if (kind == Kind::ServiceAuthorization) this->uuid = args.at(1).toString();
++	if (kind == Kind::DisplayPasskey || kind == Kind::Confirmation) this->passkey = args.at(1).toUInt();
++	if (kind == Kind::DisplayPasskey) this->entered = args.at(2).value<quint16>();
++}
++
++void BluetoothPairingRequest::resolveDevice() {
++	auto* bluez = Bluez::instance();
++	connect(bluez, &Bluez::deviceRemoved, this, [this](const QString& path) {
++		if (path == this->path) this->cancel();
++	});
++	if (auto* device = bluez->device(this->path)) {
++		this->attach(device);
++	} else {
++		connect(bluez, &Bluez::deviceAdded, this, [this](const QString& path, BluetoothDevice* device) {
++			if (!this->mActive || path != this->path) return;
++			this->attach(device);
++			emit this->deviceChanged();
++		});
++	}
++}
++
++void BluetoothPairingRequest::attach(BluetoothDevice* device) {
++	this->mDevice = device;
++	connect(device, &QObject::destroyed, this, &BluetoothPairingRequest::cancel);
++	if (!this->isDisplay()) return;
++	if (device->bindablePaired().value()) {
++		this->dismiss();
++		return;
++	}
++	connect(device, &BluetoothDevice::pairedChanged, this, [this, device]() {
++		if (device->bindablePaired().value()) this->dismiss();
++	});
++	connect(device, &BluetoothDevice::pairingChanged, this, [this, device]() {
++		if (!device->pairing()) this->dismiss();
++	});
++}
++
++void BluetoothPairingRequest::dismiss() {
++	if (!this->mActive || !this->isDisplay()) return;
++	emit this->dismissed();
++	this->finish({});
++}
++
++BluetoothPairingRequest::~BluetoothPairingRequest() {
++	if (this->mActive) this->cancel();
++}
++
++QString BluetoothPairingRequest::deviceAddress() const {
++	return this->path.section('/', -1).remove(0, 4).replace('_', ':');
++}
++
++static bool displayKind(Kind::Enum kind) {
++	return kind == Kind::DisplayPinCode || kind == Kind::DisplayPasskey;
++}
++
++bool BluetoothPairingRequest::isDisplay() const { return displayKind(this->kind); }
++
++void BluetoothPairingRequest::finish(const QDBusMessage& reply) {
++	if (!this->mActive) return;
++	this->mActive = false;
++	this->deadline.stop();
++	if (!this->isDisplay()) QDBusConnection::systemBus().send(reply);
++	emit this->activeChanged();
++	emit this->finished();
++}
++
++void BluetoothPairingRequest::accept() {
++	if (this->kind == Kind::Confirmation || this->kind == Kind::Authorization
++	    || this->kind == Kind::ServiceAuthorization) {
++		this->finish(this->call.createReply());
++	}
++}
++
++void BluetoothPairingRequest::submitPin(const QString& pin) {
++	if (this->kind != Kind::PinCode) return;
++	if (pin.isEmpty() || pin.toUtf8().size() > 16 || pin.contains(QChar::Null)) {
++		this->reject();
++		return;
++	}
++	this->finish(this->call.createReply(QVariant(pin)));
++}
++
++void BluetoothPairingRequest::submitPasskey(quint32 value) {
++	if (this->kind != Kind::Passkey) return;
++	if (value > 999999) {
++		this->reject();
++		return;
++	}
++	this->finish(this->call.createReply(QVariant(value)));
++}
++
++void BluetoothPairingRequest::reject() {
++	this->finish(this->call.createErrorReply("org.bluez.Error.Rejected", "Rejected"));
++}
++
++void BluetoothPairingRequest::cancel() {
++	this->finish(this->call.createErrorReply("org.bluez.Error.Canceled", "Canceled"));
++}
++
++BluetoothAgent::BluetoothAgent() {
++	static quint64 id = 0;
++	this->path = QDBusObjectPath(QString("/org/quickshell/bluetooth/agent/%1").arg(++id));
++	this->endpoint = new AgentEndpoint(this);
++}
++
++BluetoothAgent::~BluetoothAgent() { this->withdraw(); }
++
++void BluetoothAgent::setRequestTimeout(int timeout) {
++	timeout = qBound(100, timeout, 55000);
++	if (this->mRequestTimeout == timeout) return;
++	this->mRequestTimeout = timeout;
++	emit this->requestTimeoutChanged();
++}
++
++void BluetoothAgent::componentComplete() {
++	connect(Bluez::instance(), &Bluez::deviceRemoved, this, [this](const QString& path) {
++		this->dismissed.remove(path);
++	});
++	connect(this, &BluetoothAgent::enabledChanged, this, &BluetoothAgent::restart);
++	connect(this, &BluetoothAgent::capabilityChanged, this, &BluetoothAgent::restart);
++	connect(this, &BluetoothAgent::defaultAgentChanged, this, &BluetoothAgent::restart);
++	connect(Bluez::instance(), &Bluez::serviceRegistered, this, &BluetoothAgent::restart);
++	connect(Bluez::instance(), &Bluez::serviceUnregistered, this, [this]() { this->stop(false); });
++	this->restart();
++}
++
++void BluetoothAgent::restart() {
++	this->retries = 0;
++	if (!this->enabled) {
++		this->withdraw();
++		return;
++	}
++	auto& agents = Bluez::instance()->agents;
++	if (!agents.contains(this)) agents.append(this);
++	this->stop(true);
++	this->start();
++}
++
++void BluetoothAgent::recover(bool unregister) {
++	this->withdraw(unregister);
++	if (this->retries >= 3) return;
++	const auto generation = this->mRegistrationGen;
++	QTimer::singleShot(500 << this->retries++, this, [this, generation]() {
++		if (this->mRegistrationGen != generation || !this->enabled) return;
++		Bluez::instance()->agents.append(this);
++		this->start();
++	});
++}
++
++void BluetoothAgent::withdraw(bool unregister) {
++	auto& agents = Bluez::instance()->agents;
++	const auto owner = agents.value(0) == this;
++	agents.removeOne(this);
++	this->stop(unregister);
++	if (owner && !agents.isEmpty()) {
++		QMetaObject::invokeMethod(agents.first(), &BluetoothAgent::start, Qt::QueuedConnection);
++	}
++}
++
++void BluetoothAgent::start() {
++	if (Bluez::instance()->agents.value(0) != this || this->manager) return;
++
++	auto bus = QDBusConnection::systemBus();
++	auto* manager = new DBusBluezAgentManagerInterface("org.bluez", "/org/bluez", bus, this);
++	if (!manager->isValid()) {
++		delete manager;
++		this->recover(false);
++		return;
++	}
++
++	if (!bus.registerVirtualObject(this->path.path(), this->endpoint)) {
++		qWarning() << "Failed to export Bluetooth agent:" << bus.lastError();
++		delete manager;
++		this->recover(false);
++		return;
++	}
++
++	this->manager = manager;
++	const auto generation = ++this->mRegistrationGen;
++	auto capability = QMetaEnum::fromType<BluetoothAgentCapability::Enum>().valueToKey(this->capability);
++	auto* registration = new QDBusPendingCallWatcher(manager->RegisterAgent(this->path, capability), manager);
++	connect(registration, &QDBusPendingCallWatcher::finished, manager, [this, registration, generation]() {
++		registration->deleteLater();
++		if (this->mRegistrationGen != generation || !this->manager) return;
++		if (registration->isError()) {
++			qWarning() << "Failed to register Bluetooth agent:" << registration->error();
++			const auto error = registration->error().type();
++			const bool timeout = error == QDBusError::NoReply || error == QDBusError::Timeout
++			    || error == QDBusError::TimedOut;
++			QMetaObject::invokeMethod(this, [this, generation, timeout]() {
++				if (this->mRegistrationGen == generation) this->recover(timeout);
++			}, Qt::QueuedConnection);
++			return;
++		}
++
++		if (this->defaultAgent) {
++			auto* result = new QDBusPendingCallWatcher(this->manager->RequestDefaultAgent(this->path), this->manager);
++			connect(result, &QDBusPendingCallWatcher::finished, this->manager, [result]() {
++				if (result->isError()) qWarning() << "Failed to make Bluetooth agent default:" << result->error();
++				result->deleteLater();
++			});
++		}
++		this->retries = 0;
++		this->mRegistered = true;
++		emit this->registeredChanged();
++	});
++}
++
++void BluetoothAgent::stop(bool unregister) {
++	++this->mRegistrationGen;
++	this->dismissed.clear();
++	if (!this->manager) return;
++	if (unregister) this->manager->UnregisterAgent(this->path);
++	QDBusConnection::systemBus().unregisterObject(this->path.path());
++	delete this->manager.data();
++	this->manager = nullptr;
++	this->cancelRequest();
++	if (this->mRegistered) {
++		this->mRegistered = false;
++		emit this->registeredChanged();
++	}
++}
++
++void BluetoothAgent::cancelRequest() {
++	if (!this->request) return;
++	this->request->cancel();
++}
++
++void BluetoothAgent::show(BluetoothPairingRequest* next) {
++	this->cancelRequest();
++	this->request = next;
++	connect(next, &BluetoothPairingRequest::finished, this, [this, next]() {
++		this->request = nullptr;
++		next->deleteLater();
++		emit this->activeRequestChanged();
++	});
++	connect(next, &BluetoothPairingRequest::dismissed, this, [this, next]() {
++		this->dismissed.insert(next->path, {next->call.arguments().at(1).toString(), QDeadlineTimer(60000)});
++	});
++	next->resolveDevice();
++	if (!next->active()) return;
++	next->deadline.start(next->isDisplay() ? 60000 : this->mRequestTimeout);
++	emit this->activeRequestChanged();
++}
++
++QString AgentEndpoint::introspect(const QString&) const {
++	QFile xml(":/bluetooth/org.bluez.Agent.xml");
++	if (!xml.open(QIODevice::ReadOnly)) return {};
++	return QString::fromUtf8(xml.readAll());
++}
++
++bool AgentEndpoint::handleMessage(const QDBusMessage& message, const QDBusConnection& bus) {
++	if (message.interface() != "org.bluez.Agent1") return false;
++	if (message.service() != bus.interface()->serviceOwner("org.bluez").value()) {
++		return bus.send(message.createErrorReply(QDBusError::AccessDenied, "Not BlueZ"));
++	}
++
++	const auto method = message.member();
++	const auto signature = message.signature();
++	if (signature.isEmpty() && (method == "Cancel" || method == "Release")) {
++		if (method == "Release") this->agent->recover(false);
++		else this->agent->cancelRequest();
++		return bus.send(message.createReply());
++	}
++
++	Kind::Enum kind;
++	if (method == "RequestPinCode" && signature == "o") kind = Kind::PinCode;
++	else if (method == "RequestPasskey" && signature == "o") kind = Kind::Passkey;
++	else if (method == "RequestConfirmation" && signature == "ou") kind = Kind::Confirmation;
++	else if (method == "RequestAuthorization" && signature == "o") kind = Kind::Authorization;
++	else if (method == "AuthorizeService" && signature == "os") kind = Kind::ServiceAuthorization;
++	else if (method == "DisplayPinCode" && signature == "os") kind = Kind::DisplayPinCode;
++	else if (method == "DisplayPasskey" && signature == "ouq") kind = Kind::DisplayPasskey;
++	else return false;
++
++	const auto args = message.arguments();
++	const auto path = args.first().value<QDBusObjectPath>().path();
++	auto& dismissed = this->agent->dismissed;
++	dismissed.removeIf([](auto entry) { return entry.value().expiry.hasExpired(); });
++	if (displayKind(kind) && dismissed.contains(path) && dismissed.value(path).code == args.at(1).toString()) {
++		return bus.send(message.createReply());
++	}
++	dismissed.remove(path);
++
++	auto* current = this->agent->request;
++	if (kind == Kind::DisplayPasskey && current && current->kind == kind
++	    && current->path == path && current->passkey == args.at(1).toUInt()) {
++		const auto entered = args.at(2).value<quint16>();
++		if (entered != current->entered) {
++			current->deadline.start();
++			current->entered = entered;
++			emit current->enteredChanged();
++		}
++		return bus.send(message.createReply());
++	}
++
++	auto* next = new BluetoothPairingRequest(message, kind, this->agent);
++	if (next->isDisplay()) bus.send(message.createReply());
++	else message.setDelayedReply(true);
++	this->agent->show(next);
++	return true;
++}
++
++}
+diff --git a/src/bluetooth/agent.hpp b/src/bluetooth/agent.hpp
+new file mode 100644
+index 0000000..22cab19
+--- /dev/null
++++ b/src/bluetooth/agent.hpp
+@@ -0,0 +1,170 @@
++#pragma once
++
++#include <qdbusmessage.h>
++#include <qdbusvirtualobject.h>
++#include <qdeadlinetimer.h>
++#include <qhash.h>
++#include <qpointer.h>
++#include <qqmlintegration.h>
++#include <qqmlparserstatus.h>
++#include <qtimer.h>
++
++#include "device.hpp"
++
++class DBusBluezAgentManagerInterface;
++
++namespace qs::bluetooth {
++
++class BluetoothAgentCapability: public QObject {
++	Q_OBJECT;
++	QML_ELEMENT;
++	QML_UNCREATABLE("");
++
++public:
++	enum Enum { DisplayOnly, DisplayYesNo, KeyboardOnly, NoInputNoOutput, KeyboardDisplay };
++	Q_ENUM(Enum);
++};
++
++class BluetoothPairingKind: public QObject {
++	Q_OBJECT;
++	QML_ELEMENT;
++	QML_UNCREATABLE("");
++
++public:
++	enum Enum {
++		PinCode,
++		Passkey,
++		Confirmation,
++		Authorization,
++		ServiceAuthorization,
++		DisplayPinCode,
++		DisplayPasskey
++	};
++	Q_ENUM(Enum);
++};
++
++class BluetoothPairingRequest: public QObject {
++	Q_OBJECT;
++	QML_ELEMENT;
++	QML_UNCREATABLE("");
++	Q_PROPERTY(qs::bluetooth::BluetoothDevice* device READ device NOTIFY deviceChanged);
++	Q_PROPERTY(QString devicePath MEMBER path CONSTANT);
++	Q_PROPERTY(QString deviceAddress READ deviceAddress CONSTANT);
++	Q_PROPERTY(qs::bluetooth::BluetoothPairingKind::Enum kind MEMBER kind CONSTANT);
++	Q_PROPERTY(QString pinCode MEMBER pinCode CONSTANT);
++	Q_PROPERTY(quint32 passkey MEMBER passkey CONSTANT);
++	Q_PROPERTY(quint16 entered READ enteredCount NOTIFY enteredChanged);
++	Q_PROPERTY(QString uuid MEMBER uuid CONSTANT);
++	Q_PROPERTY(bool display READ isDisplay CONSTANT);
++	Q_PROPERTY(bool active READ active NOTIFY activeChanged);
++
++public:
++	~BluetoothPairingRequest() override;
++	[[nodiscard]] BluetoothDevice* device() const { return this->mDevice; }
++	[[nodiscard]] QString deviceAddress() const;
++	[[nodiscard]] quint16 enteredCount() const { return this->entered; }
++	[[nodiscard]] bool isDisplay() const;
++	[[nodiscard]] bool active() const { return this->mActive; }
++
++	Q_INVOKABLE void accept();
++	Q_INVOKABLE void submitPin(const QString& pin);
++	Q_INVOKABLE void submitPasskey(quint32 value);
++	Q_INVOKABLE void reject();
++	Q_INVOKABLE void cancel();
++	Q_INVOKABLE void dismiss();
++
++signals:
++	void deviceChanged();
++	void enteredChanged();
++	void activeChanged();
++	void dismissed();
++	void finished();
++
++private:
++	friend class AgentEndpoint;
++	friend class BluetoothAgent;
++	BluetoothPairingRequest(const QDBusMessage& call, BluetoothPairingKind::Enum kind, QObject* parent);
++	void attach(BluetoothDevice* device);
++	void finish(const QDBusMessage& reply);
++	QTimer deadline {this};
++	void resolveDevice();
++
++	QDBusMessage call;
++	BluetoothPairingKind::Enum kind;
++	QString path;
++	QPointer<BluetoothDevice> mDevice;
++	QString pinCode;
++	quint32 passkey = 0;
++	quint16 entered = 0;
++	QString uuid;
++	bool mActive = true;
++};
++
++class BluetoothAgent: public QObject, public QQmlParserStatus {
++	Q_OBJECT;
++	QML_ELEMENT;
++	Q_INTERFACES(QQmlParserStatus);
++	Q_PROPERTY(int requestTimeout READ requestTimeout WRITE setRequestTimeout NOTIFY requestTimeoutChanged);
++	Q_PROPERTY(bool enabled MEMBER enabled NOTIFY enabledChanged);
++	Q_PROPERTY(qs::bluetooth::BluetoothAgentCapability::Enum capability MEMBER capability NOTIFY capabilityChanged);
++	Q_PROPERTY(bool defaultAgent MEMBER defaultAgent NOTIFY defaultAgentChanged);
++	Q_PROPERTY(bool registered READ registered NOTIFY registeredChanged);
++	Q_PROPERTY(qs::bluetooth::BluetoothPairingRequest* activeRequest READ activeRequest NOTIFY activeRequestChanged);
++
++public:
++	BluetoothAgent();
++	~BluetoothAgent() override;
++	[[nodiscard]] int requestTimeout() const { return this->mRequestTimeout; }
++	void setRequestTimeout(int timeout);
++	void classBegin() override {}
++	void componentComplete() override;
++	[[nodiscard]] bool registered() const { return this->mRegistered; }
++	[[nodiscard]] BluetoothPairingRequest* activeRequest() const { return this->request; }
++
++signals:
++	void enabledChanged();
++	void capabilityChanged();
++	void defaultAgentChanged();
++	void registeredChanged();
++	void activeRequestChanged();
++	void requestTimeoutChanged();
++
++private:
++	friend class AgentEndpoint;
++	void start();
++	void stop(bool unregister);
++	void restart();
++	void withdraw(bool unregister = true);
++	void recover(bool unregister);
++	void cancelRequest();
++	void show(BluetoothPairingRequest* next);
++
++	struct Dismissed {
++		QString code;
++		QDeadlineTimer expiry;
++	};
++	QHash<QString, Dismissed> dismissed;
++	int mRequestTimeout = 55000;
++	int retries = 0;
++	quint64 mRegistrationGen = 0;
++	bool enabled = true;
++	BluetoothAgentCapability::Enum capability = BluetoothAgentCapability::KeyboardDisplay;
++	bool defaultAgent = true;
++	bool mRegistered = false;
++	QDBusObjectPath path;
++	QDBusVirtualObject* endpoint;
++	QPointer<DBusBluezAgentManagerInterface> manager;
++	BluetoothPairingRequest* request = nullptr;
++};
++
++class AgentEndpoint: public QDBusVirtualObject {
++public:
++	explicit AgentEndpoint(BluetoothAgent* agent): QDBusVirtualObject(agent), agent(agent) {}
++	QString introspect(const QString& path) const override;
++	bool handleMessage(const QDBusMessage& message, const QDBusConnection& bus) override;
++
++private:
++	BluetoothAgent* agent;
++};
++
++}
+diff --git a/src/bluetooth/bluez.cpp b/src/bluetooth/bluez.cpp
+index b1bc18f..43b617f 100644
+--- a/src/bluetooth/bluez.cpp
++++ b/src/bluetooth/bluez.cpp
+@@ -75,11 +75,13 @@ void Bluez::init() {
+ 
+ void Bluez::onServiceRegistered() {
+ 	qCDebug(logBluetooth) << "BlueZ service registered";
++	emit this->serviceRegistered();
+ 	this->objectManager->setInterface("org.bluez", "/", QDBusConnection::systemBus());
+ }
+ 
+ void Bluez::onServiceUnregistered() {
+ 	qCDebug(logBluetooth) << "BlueZ service unregistered";
++	emit this->serviceUnregistered();
+ 
+ 	for (const auto& path: this->mDeviceMap.keys()) {
+ 		this->onInterfacesRemoved(QDBusObjectPath(path), {"org.bluez.Device1"});
+@@ -150,10 +152,12 @@ void Bluez::onInterfacesAdded(
+ 
+ 		this->mDeviceMap.insert(path.path(), device);
+ 		this->mDevices.insertObject(device);
++		emit this->deviceAdded(path.path(), device);
+ 	}
+ }
+ 
+ void Bluez::onInterfacesRemoved(const QDBusObjectPath& path, const QStringList& interfaces) {
++	if (interfaces.contains("org.bluez.Device1")) emit this->deviceRemoved(path.path());
+ 	if (auto* adapter = this->mAdapterMap.value(path.path())) {
+ 		if (interfaces.contains("org.bluez.Adapter1")) {
+ 			qCDebug(logBluetooth) << "Adapter removed:" << adapter;
+diff --git a/src/bluetooth/bluez.hpp b/src/bluetooth/bluez.hpp
+index 18effe2..3b428b1 100644
+--- a/src/bluetooth/bluez.hpp
++++ b/src/bluetooth/bluez.hpp
+@@ -17,6 +17,7 @@ namespace qs::bluetooth {
+ 
+ class BluetoothAdapter;
+ class BluetoothDevice;
++class BluetoothAgent;
+ 
+ class Bluez: public QObject {
+ 	Q_OBJECT;
+@@ -29,10 +30,20 @@ public:
+ 		return this->mAdapterMap.value(path);
+ 	}
+ 
++	[[nodiscard]] BluetoothDevice* device(const QString& path) {
++		return this->mDeviceMap.value(path);
++	}
++
++	// BlueZ allows only one agent per bus connection, including during shell reload.
++	QList<BluetoothAgent*> agents;
+ 	static Bluez* instance();
+ 
+ signals:
+ 	void defaultAdapterChanged();
++	void deviceAdded(const QString& path, BluetoothDevice* device);
++	void deviceRemoved(const QString& path);
++	void serviceRegistered();
++	void serviceUnregistered();
+ 
+ private slots:
+ 	void
+diff --git a/src/bluetooth/device.cpp b/src/bluetooth/device.cpp
+index b140aa0..592566f 100644
+--- a/src/bluetooth/device.cpp
++++ b/src/bluetooth/device.cpp
+@@ -175,16 +175,20 @@ void BluetoothDevice::pair() {
+ 	}
+ 
+ 	qCDebug(logDevice) << "Pairing with device" << this;
++	const auto gen = ++this->mPairingGen;
+ 	this->bPairing = true;
+ 
++	// BlueZ gives the agent 60 seconds to answer, longer than Qt's default timeout.
++	this->mInterface->setTimeout(90000);
+ 	auto reply = this->mInterface->Pair();
++	this->mInterface->setTimeout(-1);
+ 	auto* watcher = new QDBusPendingCallWatcher(reply, this);
+ 
+ 	QObject::connect(
+ 	    watcher,
+ 	    &QDBusPendingCallWatcher::finished,
+ 	    this,
+-	    [this](QDBusPendingCallWatcher* watcher) {
++	    [this, gen](QDBusPendingCallWatcher* watcher) {
+ 		    const QDBusPendingReply<> reply = *watcher;
+ 		    if (reply.isError()) {
+ 			    qCWarning(logDevice).nospace()
+@@ -193,7 +197,7 @@ void BluetoothDevice::pair() {
+ 			    qCDebug(logDevice) << "Successfully initiated pairing with device" << this;
+ 		    }
+ 
+-		    this->bPairing = false;
++		    if (this->mPairingGen == gen) this->bPairing = false;
+ 		    delete watcher;
+ 	    }
+ 	);
+@@ -207,6 +211,7 @@ void BluetoothDevice::cancelPair() {
+ 
+ 	qCDebug(logDevice) << "Cancelling pairing with device" << this;
+ 
++	const auto gen = this->mPairingGen;
+ 	auto reply = this->mInterface->CancelPairing();
+ 	auto* watcher = new QDBusPendingCallWatcher(reply, this);
+ 
+@@ -214,7 +219,7 @@ void BluetoothDevice::cancelPair() {
+ 	    watcher,
+ 	    &QDBusPendingCallWatcher::finished,
+ 	    this,
+-	    [this](QDBusPendingCallWatcher* watcher) {
++	    [this, gen](QDBusPendingCallWatcher* watcher) {
+ 		    const QDBusPendingReply<> reply = *watcher;
+ 		    if (reply.isError()) {
+ 			    qCWarning(logDevice) << "Failed to cancel pairing with device" << this << ":"
+@@ -223,7 +228,7 @@ void BluetoothDevice::cancelPair() {
+ 			    qCDebug(logDevice) << "Successfully cancelled pairing with device" << this;
+ 		    }
+ 
+-		    this->bPairing = false;
++		    if (this->mPairingGen == gen) this->bPairing = false;
+ 		    delete watcher;
+ 	    }
+ 	);
+diff --git a/src/bluetooth/device.hpp b/src/bluetooth/device.hpp
+index 23f230f..f27a36c 100644
+--- a/src/bluetooth/device.hpp
++++ b/src/bluetooth/device.hpp
+@@ -200,6 +200,7 @@ private:
+ 	Q_OBJECT_BINDABLE_PROPERTY(BluetoothDevice, QDBusObjectPath, bAdapterPath);
+ 	Q_OBJECT_BINDABLE_PROPERTY(BluetoothDevice, qreal, bBattery, &BluetoothDevice::batteryChanged);
+ 	Q_OBJECT_BINDABLE_PROPERTY(BluetoothDevice, BluetoothDeviceState::Enum, bState, &BluetoothDevice::stateChanged);
++	quint64 mPairingGen = 0;
+ 	Q_OBJECT_BINDABLE_PROPERTY(BluetoothDevice, bool, bPairing, &BluetoothDevice::pairingChanged);
+ 
+ 	QS_DBUS_BINDABLE_PROPERTY_GROUP(BluetoothDevice, properties);
+diff --git a/src/bluetooth/org.bluez.Agent.xml b/src/bluetooth/org.bluez.Agent.xml
+new file mode 100644
+index 0000000..18414e6
+--- /dev/null
++++ b/src/bluetooth/org.bluez.Agent.xml
+@@ -0,0 +1,32 @@
++<interface name="org.bluez.Agent1">
++	<method name="Release"/>
++	<method name="RequestPinCode">
++		<arg name="device" type="o" direction="in"/>
++		<arg name="pincode" type="s" direction="out"/>
++	</method>
++	<method name="DisplayPinCode">
++		<arg name="device" type="o" direction="in"/>
++		<arg name="pincode" type="s" direction="in"/>
++	</method>
++	<method name="RequestPasskey">
++		<arg name="device" type="o" direction="in"/>
++		<arg name="passkey" type="u" direction="out"/>
++	</method>
++	<method name="DisplayPasskey">
++		<arg name="device" type="o" direction="in"/>
++		<arg name="passkey" type="u" direction="in"/>
++		<arg name="entered" type="q" direction="in"/>
++	</method>
++	<method name="RequestConfirmation">
++		<arg name="device" type="o" direction="in"/>
++		<arg name="passkey" type="u" direction="in"/>
++	</method>
++	<method name="RequestAuthorization">
++		<arg name="device" type="o" direction="in"/>
++	</method>
++	<method name="AuthorizeService">
++		<arg name="device" type="o" direction="in"/>
++		<arg name="uuid" type="s" direction="in"/>
++	</method>
++	<method name="Cancel"/>
++</interface>
+diff --git a/src/bluetooth/org.bluez.AgentManager.xml b/src/bluetooth/org.bluez.AgentManager.xml
+new file mode 100644
+index 0000000..260dabc
+--- /dev/null
++++ b/src/bluetooth/org.bluez.AgentManager.xml
+@@ -0,0 +1,14 @@
++<node>
++	<interface name="org.bluez.AgentManager1">
++		<method name="RegisterAgent">
++			<arg name="agent" type="o" direction="in"/>
++			<arg name="capability" type="s" direction="in"/>
++		</method>
++		<method name="UnregisterAgent">
++			<arg name="agent" type="o" direction="in"/>
++		</method>
++		<method name="RequestDefaultAgent">
++			<arg name="agent" type="o" direction="in"/>
++		</method>
++	</interface>
++</node>

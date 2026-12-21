@@ -229,17 +229,14 @@ Singleton {
       copy.running = true;
     }
 
+    timeout: 10000
     // Copied anew each time, as a player may write each track's cover to the same file; written aside and moved in, as the download's.
     command: ["sh", "-c", 'f=$1; dir=${f%/*}; mkdir -p "$dir" && timeout 5 head -c 20000001 -- "$2" > "$f.part" && [ "$(wc -c < "$f.part")" -le 20000000 ] && mv "$f.part" "$f" || { rm -f "$f.part"; exit 1; }; ls -1t "$dir" | tail -n +33 | while read -r name; do rm -f "$dir/$name"; done', "sh", copy.file, copy.path]
     onExited: code => {
       if (copy.url === copy.wanted) root.artFile = code === 0 ? `file://${copy.file}` : "";
       // Once it has stopped: started from its own exit, the next check would be dropped.
-      else Qt.callLater(root.cover);
+      else if (copy.wanted !== "") Qt.callLater(root.cover);
     }
-  }
-
-  Deadline {
-    process: copy
   }
 
   ColorQuantizer {

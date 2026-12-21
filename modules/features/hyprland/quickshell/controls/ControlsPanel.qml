@@ -42,6 +42,7 @@ Popover {
 
   // Kept whole in view in the card too, which scrolls on a short screen.
   function reveal(item: Item): void {
+    if (!item) return;
     const top = item.mapToItem(column, 0, 0).y;
     const bottom = top + item.height;
     if (bottom > scroller.contentY + scroller.height) scroller.contentY = Math.min(bottom - scroller.height, scroller.contentHeight - scroller.height);

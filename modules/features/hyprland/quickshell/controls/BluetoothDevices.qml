@@ -19,18 +19,69 @@ Singleton {
   // Nameless devices nearby are only addresses, which nobody picks from a list.
   readonly property var devices: (adapter?.devices.values ?? []).filter(device => device.paired || device.connected || Names.clean(device.deviceName) !== "").sort((a, b) => rank(b) - rank(a) || Names.clean(a.name).localeCompare(Names.clean(b.name), undefined, { numeric: true }))
   readonly property var connected: devices.filter(device => device.connected)
-  // What went wrong with each, by address, until it is tried again.
+  // What went wrong with each, by D-Bus path, until it is tried again.
   property var failures: ({})
   // Paired here and to be connected once it is.
   property var pairing: []
   // Seen connecting, so going back to disconnected is a failure.
   property var connecting: []
-  readonly property var addresses: (adapter?.devices.values ?? []).map(device => device.address)
+  readonly property var paths: (adapter?.devices.values ?? []).map(device => device.dbusPath)
 
   // One gone mid-way and back is no longer ours: another tool may pair it.
-  onAddressesChanged: {
-    root.pairing = root.pairing.filter(address => root.addresses.includes(address));
-    root.connecting = root.connecting.filter(address => root.addresses.includes(address));
+  onPathsChanged: {
+    root.pairing = root.pairing.filter(path => root.paths.includes(path));
+    root.connecting = root.connecting.filter(path => root.paths.includes(path));
+    for (const path of Object.keys(root.failures)) {
+      if (!root.paths.includes(path)) root.setFailure(path, "");
+    }
+  }
+
+  readonly property alias pairingRequest: agent.activeRequest
+  readonly property bool registered: agent.registered
+  property alias requestTimeout: agent.requestTimeout
+
+  BluetoothAgent {
+    id: agent
+
+    enabled: root.present && root.on
+    capability: BluetoothAgentCapability.KeyboardDisplay
+    defaultAgent: true
+  }
+
+  function current(request: var): bool {
+    return !!request?.active && request === root.pairingRequest;
+  }
+
+  function submitPairing(request: var, code: string): void {
+    if (!root.current(request)) return;
+    if (request.kind === BluetoothPairingKind.PinCode) request.submitPin(code);
+    else if (request.kind === BluetoothPairingKind.Passkey) request.submitPasskey(Number(code));
+  }
+
+  function acceptPairing(request: var): void {
+    if (root.current(request)) request.accept();
+  }
+
+  function rejectPairing(request: var): void {
+    if (root.current(request)) request.reject();
+  }
+
+  function cancelPairing(request: var): void {
+    if (!root.current(request)) return;
+    const device = request.device;
+    root.pairing = root.pairing.filter(path => path !== request.devicePath);
+    if (device?.pairing && !device.paired) device.cancelPair();
+    if (request.display) request.dismiss();
+    else request.cancel();
+  }
+
+  function abandonPairing(): void {
+    root.cancelPairing(root.pairingRequest);
+    const attempts = root.pairing;
+    root.pairing = [];
+    for (const device of root.adapter?.devices.values ?? []) {
+      if (device.pairing && !device.paired && attempts.includes(device.dbusPath)) device.cancelPair();
+    }
   }
 
   function rank(device: var): int {
@@ -42,13 +93,14 @@ Singleton {
   }
 
   function toggle(): void {
+    if (root.on) root.abandonPairing();
     if (root.adapter) root.adapter.enabled = !root.adapter.enabled;
   }
 
-  function setFailure(address: string, message: string): void {
+  function setFailure(path: string, message: string): void {
     const next = Object.assign({}, root.failures);
-    if (message) next[address] = message;
-    else delete next[address];
+    if (message) next[path] = message;
+    else delete next[path];
     root.failures = next;
   }
 
@@ -59,16 +111,16 @@ Singleton {
 
   function choose(device: var): void {
     if (root.busy(device)) return;
-    root.setFailure(device.address, "");
-    if (device.pairing) {
-      root.pairing = root.pairing.filter(address => address !== device.address);
+    root.setFailure(device.dbusPath, "");
+    if (device.pairing && !device.paired) {
+      root.pairing = root.pairing.filter(path => path !== device.dbusPath);
       device.cancelPair();
     } else if (device.connected) {
       device.disconnect();
     } else if (device.paired) {
       device.connect();
     } else {
-      root.pairing = [...root.pairing.filter(address => address !== device.address), device.address];
+      root.pairing = [...root.pairing.filter(path => path !== device.dbusPath), device.dbusPath];
       device.pair();
     }
   }
@@ -91,7 +143,7 @@ Singleton {
 
   // What a row says beside the name while something is under way or went wrong; the charge and the link are drawn.
   function note(device: var): string {
-    if (root.failures[device.address]) return root.failures[device.address];
+    if (root.failures[device.dbusPath]) return root.failures[device.dbusPath];
     if (device.pairing) return "Pairing…";
     if (device.state === BluetoothDeviceState.Connecting) return "Connecting…";
     if (device.state === BluetoothDeviceState.Disconnecting) return "Disconnecting…";
@@ -111,35 +163,36 @@ Singleton {
     }
 
     Connections {
+      id: watch
+
       required property var modelData
 
-      target: modelData
+      target: watch.modelData
 
       function onPairedChanged(): void {
-        if (!modelData.paired || !root.pairing.includes(modelData.address)) return;
-        root.pairing = root.pairing.filter(address => address !== modelData.address);
+        if (!watch.modelData.paired || !root.pairing.includes(watch.modelData.dbusPath)) return;
+        root.pairing = root.pairing.filter(path => path !== watch.modelData.dbusPath);
         // So it comes back by itself next time, as any pairing dialog does.
-        modelData.trusted = true;
+        watch.modelData.trusted = true;
         // A classic device brings its link up while it pairs.
-        if (!modelData.connected && modelData.state !== BluetoothDeviceState.Connecting) modelData.connect();
+        if (!watch.modelData.connected && watch.modelData.state !== BluetoothDeviceState.Connecting) watch.modelData.connect();
       }
 
       function onPairingChanged(): void {
-        if (modelData.pairing || modelData.paired || !root.pairing.includes(modelData.address)) return;
-        root.pairing = root.pairing.filter(address => address !== modelData.address);
-        // BlueZ says only that it ended; without an agent it pairs only what asks for no code, so a code is the likely want.
-        root.setFailure(modelData.address, "Couldn't pair: use Bluetooth Settings");
+        if (watch.modelData.pairing || watch.modelData.paired || !root.pairing.includes(watch.modelData.dbusPath)) return;
+        root.pairing = root.pairing.filter(path => path !== watch.modelData.dbusPath);
+        root.setFailure(watch.modelData.dbusPath, "Pairing failed");
       }
 
       function onStateChanged(): void {
-        const address = modelData.address;
-        const was = root.connecting.includes(address);
-        if (modelData.state === BluetoothDeviceState.Connected) root.setFailure(address, "");
-        if (modelData.state === BluetoothDeviceState.Connecting) {
-          if (!was) root.connecting = [...root.connecting, address];
-        } else if (was && (modelData.state === BluetoothDeviceState.Connected || modelData.state === BluetoothDeviceState.Disconnected)) {
-          root.connecting = root.connecting.filter(other => other !== address);
-          if (modelData.state === BluetoothDeviceState.Disconnected) root.setFailure(address, "Couldn't connect");
+        const path = watch.modelData.dbusPath;
+        const was = root.connecting.includes(path);
+        if (watch.modelData.state === BluetoothDeviceState.Connected) root.setFailure(path, "");
+        if (watch.modelData.state === BluetoothDeviceState.Connecting) {
+          if (!was) root.connecting = [...root.connecting, path];
+        } else if (was && (watch.modelData.state === BluetoothDeviceState.Connected || watch.modelData.state === BluetoothDeviceState.Disconnected)) {
+          root.connecting = root.connecting.filter(other => other !== path);
+          if (watch.modelData.state === BluetoothDeviceState.Disconnected) root.setFailure(path, "Couldn't connect");
         }
       }
     }

@@ -79,6 +79,8 @@ Singleton {
     // Stopped for taking too long, it read nothing: the state is not known, not off.
     property bool expired: false
 
+    timeout: 10000
+    onTimedOut: state.expired = true
     command: ["systemctl", "--user", "is-active", root.unit]
     onStarted: expired = false
     stdout: StdioCollector {
@@ -86,11 +88,6 @@ Singleton {
         if (!change.running && !state.expired) root.active = ["active", "activating", "reloading"].includes(text.trim());
       }
     }
-  }
-
-  Deadline {
-    process: state
-    onExpired: state.expired = true
   }
 
   Timer {

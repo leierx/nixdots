@@ -416,6 +416,7 @@ Singleton {
       required property var modelData
       property bool exitReported: false
 
+      timeout: 35000
       running: true
       command: ["nmcli", "--wait", "30", "connection", modelData.action, "uuid", modelData.uuid, ...(modelData.secret ? ["passwd-file", "/dev/stdin"] : [])]
       environment: root.nmcliEnvironment
@@ -436,11 +437,6 @@ Singleton {
         if (op.running) return;
         if (!op.exitReported) root.finished(modelData.key, modelData.uuid, modelData.action, modelData.secret !== "", false, `${op.command[0]} could not be started`);
         op.exitReported = false;
-      }
-
-      property Deadline deadline: Deadline {
-        process: op
-        interval: 35000
       }
     }
   }
@@ -576,9 +572,11 @@ Singleton {
     }
 
     property bool again: false
-    // Stopped by its deadline, it said nothing of NetworkManager or the profiles (nmcli exits 143 of its own on the signal).
+    // Timed out, it said nothing of NetworkManager or the profiles (nmcli exits 143 of its own on the signal).
     property bool stopped: false
 
+    timeout: 10000
+    onTimedOut: vpnList.stopped = true
     // The name last: -t escapes only its separator, so a name holding a newline runs on into lines that start with no UUID.
     command: ["nmcli", "-t", "-f", "UUID,TYPE,ACTIVE,STATE,NAME", "connection", "show"]
     environment: root.nmcliEnvironment
@@ -596,11 +594,6 @@ Singleton {
         running = true;
       }
     }
-  }
-
-  Deadline {
-    process: vpnList
-    onExpired: vpnList.stopped = true
   }
 
   StateFile {

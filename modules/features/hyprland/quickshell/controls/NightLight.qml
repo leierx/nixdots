@@ -57,6 +57,7 @@ Singleton {
 
     property bool again: false
 
+    timeout: 5000
     onExited: {
       if (!again) return;
       again = false;
@@ -64,15 +65,11 @@ Singleton {
     }
   }
 
-  Deadline {
-    process: set
-    interval: 5000
-  }
-
   // Its getter keeps the last temperature through identity, but a hyprsunset started again reads its own default.
   Process {
     id: query
 
+    timeout: 5000
     command: ["hyprctl", "hyprsunset", "temperature"]
     stdout: StdioCollector {
       onStreamFinished: {
@@ -82,11 +79,6 @@ Singleton {
         if (root.present && (!was || root.on && temperature !== root.temperature)) root.apply();
       }
     }
-  }
-
-  Deadline {
-    process: query
-    interval: 5000
   }
 
   Timer {

@@ -221,6 +221,7 @@ qst wait '.trayMenu == null and .panel == ""'
 
 qst case "the item whose menu the keys hold leaves: the menu goes and nothing is left open"
 qst tray add held
+qst wait '.trays[0].items == ["held"]'
 qst tray add stay 5
 qst wait '(.tray | length) == 6' 10
 reveal DP-1 1850
@@ -555,6 +556,7 @@ qst wait '.volume.percent == 200 and (.sliders | map(select(.name == "slider:out
 qst stays '.panel == "controls:DP-1"' 0.5
 
 qst case "Escape pressed over and over through drags on the volume leaves it where each drag began"
+# alone: Escape must reach the shell before each 900 ms drag releases the button
 wpctl set-volume @DEFAULT_AUDIO_SINK@ 0.4
 qst ipc panels open controls:DP-1 > /dev/null
 qst wait '.panel == "controls:DP-1" and .volume.percent == 40'
@@ -596,7 +598,7 @@ for round in $(seq 8); do
 done
 wait
 qst wait '.panel == "center:DP-1" and (.history | map(select(.summary | startswith("first"))) | length) == 0'
-qst wait '(.center | length) == ([.history[].app] | unique | length)'
+qst wait '(.center | length) == ([.history[].app] | unique | length) and all(.center[]; .slid == 0)'
 qst stays '(.center | map(select(.slid != 0)) | length) == 0' 0.5
 qst click NotificationCenter:action:Clear
 qst wait '.notifications == 0 and (.center | length) == 0 and .panel == "center:DP-1"'
@@ -725,6 +727,128 @@ qst ipc panels open power > /dev/null
 qst wait '.panel == "power"'
 qst ipc panels close > /dev/null
 qst wait '.panel == ""'
+
+qst case "BlueZ PIN input and focus survive late Device1 resolution"
+qst wait '.controls.bluetooth.registered'
+qst bluetooth incoming 11:22:33:44:55:09 pin
+qst wait '.controls.bluetooth.request | .focused and (.resolved | not)'
+qst type 12
+qst wait '.field == "12"'
+qst bluetooth add 11:22:33:44:55:09 Keyboard
+qst wait '.controls.bluetooth.request.resolved and .controls.open.first == ["Keyboard"] and .controls.bluetooth.request.focused and .field == "12"'
+qst type 34
+qst key Return
+qst bluetooth agent-log wait '.[0].reply == "1234" and .[0].signature == "s"'
+qst wait '.controls.bluetooth.request == null and .controls.bluetooth.devices[0].paired'
+
+qst case "BlueZ display retires when Device1 arrives already paired"
+qst wait '.controls.bluetooth.registered'
+qst bluetooth incoming 11:22:33:44:55:09 entered:1
+qst wait '.controls.bluetooth.request | .shown and (.resolved | not)'
+qst bluetooth add 11:22:33:44:55:09 Keyboard input-keyboard ok paired
+qst wait '.controls.bluetooth.request == null and .controls.bluetooth.devices[0].paired'
+
+qst case "BlueZ Release promotes a queued agent and registration retries after AlreadyExists"
+qst wait '.controls.bluetooth.registered'
+qst ipc probe standbyAgent true > /dev/null
+qst bluetooth release
+qst bluetooth agent-log wait '.[0].method == "Release" and .[0].ok'
+qst wait '.controls.bluetooth | .standby and (.registered | not)'
+qst expect 'Failed to register Bluetooth agent.*AlreadyExists'
+qst bluetooth fail-registration
+qst ipc probe standbyAgent false > /dev/null
+qst wait '.controls.bluetooth | .registered and (.standby | not)'
+qst bluetooth incoming 11:22:33:44:55:09 pin
+qst wait '.controls.bluetooth.request.focused'
+
+qst case "BlueZ Pair retries after synchronous no-agent failure"
+qst bluetooth add 11:22:33:44:55:09 Keyboard input-keyboard pin
+qst ipc panels open controls:DP-1 > /dev/null
+qst ipc controls menu bluetooth > /dev/null
+qst wait '.controls.bluetooth.registered and .controls.open.first == ["Keyboard"]'
+qst click ControlsPanel:pill:bluetooth
+qst wait '.controls.bluetooth | (.on or .registered | not)'
+qst expect 'Failed to pair.*No agent'
+qst click ControlsPanel:row:Keyboard
+qst wait '.controls.bluetooth.devices[0].note == "Pairing failed"'
+qst click ControlsPanel:pill:bluetooth
+qst wait '.controls.bluetooth.registered'
+qst click ControlsPanel:row:Keyboard
+qst wait '.controls.bluetooth.request.focused'
+qst type 1234
+qst key Return
+qst wait '.controls.bluetooth.devices[0].connected'
+
+qst case "BlueZ request before Device1 resolves and removal retires it even if the path returns"
+qst wait '.controls.bluetooth.registered'
+qst bluetooth incoming 11:22:33:44:55:09 pin
+qst wait '.controls.bluetooth.request | .shown and .focused and (.resolved | not)'
+qst bluetooth add 11:22:33:44:55:09 Keyboard
+qst wait '.controls.bluetooth.request.resolved and .controls.open.first == ["Keyboard"]'
+qst bluetooth remove 11:22:33:44:55:09
+qst bluetooth add 11:22:33:44:55:09 Replacement
+qst wait '.controls.bluetooth.request == null and .controls.open.first == ["Replacement"]'
+qst bluetooth agent-log wait 'length == 1 and .[0].error_name == "org.bluez.Error.Canceled"'
+
+qst case "BlueZ off during pairing unregisters, then on restores the agent"
+qst bluetooth add 11:22:33:44:55:09 Keyboard input-keyboard pin
+qst ipc panels open controls:DP-1 > /dev/null
+qst ipc controls menu bluetooth > /dev/null
+qst wait '.controls.bluetooth.registered and .controls.open.first == ["Keyboard"]'
+qst expect 'Failed to pair.*Pairing cancelled'
+qst click ControlsPanel:row:Keyboard
+qst wait '.controls.bluetooth.request.focused'
+qst click ControlsPanel:pill:bluetooth
+qst wait '.controls.bluetooth | .request == null and (.on or .registered | not)'
+qst click ControlsPanel:pill:bluetooth
+qst wait '.controls.bluetooth.registered'
+qst bluetooth incoming 11:22:33:44:55:09 service
+qst wait '.controls.bluetooth.request.shown'
+
+qst case "BlueZ supersedes requests without reusing input or accepting a stale answer"
+qst wait '.controls.bluetooth.registered'
+qst bluetooth incoming 11:22:33:44:55:09 pin
+qst wait '.controls.bluetooth.request.focused'
+qst type stale
+qst bluetooth incoming 11:22:33:44:55:09 pin
+qst bluetooth incoming 11:22:33:44:55:10 pin
+qst wait '.controls.bluetooth.request.focused and .controls.bluetooth.request.address == "11:22:33:44:55:10" and .field == ""'
+qst type 1234
+qst key Return
+qst wait '.controls.bluetooth.request == null'
+qst bluetooth agent-log wait 'length == 3 and all(.[:2][]; .error_name == "org.bluez.Error.Canceled") and .[2].reply == "1234"'
+
+qst case "BlueZ keyboard pairing stays visible in a long list at 1024x600"
+qst output 1024x600 1
+for n in $(seq 30); do qst bluetooth add "$(printf '11:22:33:44:55:%02X' "$n")" "Device $n"; done
+qst bluetooth add 11:22:33:44:55:FE Zebra
+qst wait '.controls.bluetooth.registered and (.controls.bluetooth.devices | length) == 31'
+qst bluetooth incoming 11:22:33:44:55:FE pin
+qst wait '.controls.bluetooth.request | .shown and .focused'
+qst type 1234
+qst key Return
+qst wait '.controls.bluetooth.request == null and .focusedTitle == "Zebra"'
+
+qst case "BlueZ dies mid-pairing and the agent registers again"
+qst bluetooth add 11:22:33:44:55:09 Keyboard input-keyboard pin
+qst ipc panels open controls:DP-1 > /dev/null
+qst ipc controls menu bluetooth > /dev/null
+qst wait '.controls.open.first == ["Keyboard"] and .controls.bluetooth.registered'
+qst click ControlsPanel:row:Keyboard
+qst wait '.controls.bluetooth.request.focused and .field == ""'
+qst type 123
+qst expect --may 'Failed to pair with device .* disconnected from message bus without replying'
+qst bluetooth kill
+qst wait '.controls.bluetooth | .request == null and (.present or .registered | not)'
+qst bluetooth start
+qst wait '.controls.bluetooth.registered'
+qst bluetooth add 11:22:33:44:55:09 Keyboard input-keyboard pin
+qst wait '.controls.readyRows == ["Keyboard"] and .controls.bluetooth.registered'
+qst click ControlsPanel:row:Keyboard
+qst wait '.controls.bluetooth.request.focused and .field == ""'
+qst type 1234
+qst key Return
+qst wait '.controls.bluetooth | .request == null and .devices[0].connected'
 
 qst case "services killed mid-call: NetworkManager as a password goes in and a VPN comes up, BlueZ as a device connects; the shell answers, nothing stays connecting, and each comes back once, whole"
 # Said only if the reply's error lands before the device is dropped with the service.

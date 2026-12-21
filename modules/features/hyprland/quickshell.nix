@@ -20,9 +20,12 @@ let
   # until upstream has them (TODO.md): an image-data hint whose sizes outrun its bytes was read past its end, crashing
   # the shell; a crash's relaunch and its reporter raced on one file offset, so the relaunch sometimes found no config;
   # NetworkManager starting again registered each device twice, and BlueZ gone left its adapter and devices behind;
+  # BlueZ pairing beyond Just Works needs a shell agent to answer PIN, passkey and authorization requests;
   # a FileView save whose atomic commit failed (a full disk) reported success; a ColorQuantizer given a new image or
   # destroyed mid-run held the GUI thread until every pooled job had finished; StatusNotifierItem requested absent
-  # optional icon properties on every NewIcon signal, flooding logs on pixmap-only clients
+  # optional icon properties on every NewIcon signal, flooding logs on pixmap-only clients;
+  # Process had no timeout, so each caller had to track starts, exits and SIGKILL escalation;
+  # a stale j/monitors reply overtaken by a hotplug removed the newly added monitor
   patched =
     quickshell:
     quickshell.overrideAttrs (old: {
@@ -30,9 +33,12 @@ let
         ./patches/quickshell-image-data.patch
         ./patches/quickshell-crash-relaunch.patch
         ./patches/quickshell-service-restart.patch
+        ./patches/quickshell-bluez-agent.patch
         ./patches/quickshell-fileview-commit.patch
         ./patches/quickshell-colorquant-cancel.patch
         ./patches/quickshell-sni-optional-props.patch
+        ./patches/quickshell-process-timeout.patch
+        ./patches/quickshell-monitor-refresh.patch
       ];
     });
 in

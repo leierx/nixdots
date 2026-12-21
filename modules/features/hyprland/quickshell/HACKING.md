@@ -6,10 +6,12 @@ NixOS/Home Manager module wiring lives in [`AGENTS.md`](../../../../AGENTS.md).
 
 ## Runtime overview
 
-[Quickshell](https://quickshell.org) 0.3.2 with five patches in `../patches/`
+[Quickshell](https://quickshell.org) 0.3.2 with patches in `../patches/`
 (see `TODO.md` `## Upstream`: `quickshell-image-data.patch`,
 `quickshell-crash-relaunch.patch`, `quickshell-service-restart.patch`,
-`quickshell-fileview-commit.patch`, `quickshell-colorquant-cancel.patch`).
+`quickshell-bluez-agent.patch`, `quickshell-fileview-commit.patch`,
+`quickshell-colorquant-cancel.patch`, `quickshell-sni-optional-props.patch`,
+`quickshell-process-timeout.patch`, `quickshell-monitor-refresh.patch`).
 
 - **`quickshell.service`**: restarts on `X-Restart-Triggers`, 1 s after a crash,
   `StartLimitIntervalSec=0`, `MemoryMax=2G` (`MemorySwapMax=0`),
@@ -44,8 +46,7 @@ NixOS/Home Manager module wiring lives in [`AGENTS.md`](../../../../AGENTS.md).
 
 | Type | Role |
 | --- | --- |
-| `Command` | `Process` with a `Deadline` (default 10 s; 5 s shortcuts, 30 s curl, 120 s clipboard cache, 0 nixpkgs index). Sends a critical notification on failure (or `console.warn` when `quiet: true`), escaping markup and trimming stderr to 1000 chars, and closes the panel that was open when it started |
-| `Deadline` | `Timer` that stops a `Process` (`running = false` → SIGTERM, then SIGKILL after 2 s), restarted on each `started` signal. Required on every bare `Process` outside `Command` and `Watcher` (enforced by `qs-design-lint`) |
+| `Command` | `Process` with a `timeout` (default 10 s; 5 s shortcuts, 30 s curl, 120 s clipboard cache). Sends a critical notification on failure (or `console.warn` when `quiet: true`), escaping markup and trimming stderr to 1000 chars, and closes the panel that was open when it started |
 | `Watcher` | Long-lived line-streaming `Process` wrapped in `env --default-signal=PIPE` (Quickshell children inherit SIGPIPE ignored) with exponential backoff (5 s to 300 s, reset after 60 s uptime) |
 | `Detached` | Launches apps in `systemd-run --user --scope` with `QT_SCALE_FACTOR` cleared; sends a critical notification if the binary is missing from `PATH` |
 | `StateFile` | `FileView` in `Quickshell.statePath(name)` that defers `writeAdapter()` via `Qt.callLater` and queues writes until the initial async load completes (`ready`) |
@@ -111,8 +112,11 @@ NixOS/Home Manager module wiring lives in [`AGENTS.md`](../../../../AGENTS.md).
 - **Client string keys**: V4 throws on `obj["__proto__"] = x`, and `constructor`
   / `toString` collide with `Object.prototype`. Use a `Map` (or
   `Object.create(null)`) for anything keyed by external strings.
-- **Process deadlines**: every `Process` must use `Command`, `Watcher`, or an
-  explicit `Deadline`.
+- **Process timeouts**: use `Command`, `Watcher`, or an explicit `timeout`
+  in milliseconds (`qs-design-lint` exempts `portalNote`). Each start resets
+  the timeout; nonpositive values disable it. On expiry `Process` emits
+  `timedOut`, sends SIGTERM, then SIGKILL after `killGrace` (default 2000 ms;
+  nonpositive sends SIGKILL immediately).
 
 ## Gotchas by subsystem
 
@@ -217,15 +221,14 @@ NixOS/Home Manager module wiring lives in [`AGENTS.md`](../../../../AGENTS.md).
 - **`Process` signal order**: Quickshell emits `exited` *before*
   `runningChanged`. Starting a `Process` again inside `onExited` leaves
   `running` reading `true` throughout, so a binding on `running` never sees the
-  first run end (`Deadline` connects to `onStarted`, and `Brightness.qml`
-  re-triggers via `Qt.callLater`).
+  first run end (`Brightness.qml` re-triggers via `Qt.callLater`).
 - **`JsonAdapter` in `Component.onCompleted`**: mutating a `JsonAdapter`
   property inside its singleton's `Component.onCompleted` does not fire
   `onAdapterUpdated`. Wait for `StateFile.onReadyChanged`.
 - **IPC `show` collision**: an `IpcHandler` function named `show` collides with
   `qs ipc`'s own `show` subcommand.
 - **`systemctl is-active`**: exits non-zero whenever a unit is inactive, which
-  `Command` treats as an error notification. Use a bare `Process` + `Deadline`
+  `Command` treats as an error notification. Use a bare `Process` with `timeout`
   reading stdout (`Caffeine.qml`).
 - **Killed script pipelines**: killing a shell script leaves its pipeline
   children alive until their next write. Wrap long-lived readers in a process
@@ -247,14 +250,20 @@ NixOS/Home Manager module wiring lives in [`AGENTS.md`](../../../../AGENTS.md).
   - `Update` and `AddConnection` reject WPA PSKs outside 8–63 bytes (or 64 hex
     digits; SAE accepts any length) and Quickshell only logs the error; `Net`
     validates before `connectWithPsk` (which only supports WPA/SAE).
-  - `nmcli` catches SIGTERM and exits 143 normally; check `Deadline.expired`
+  - `nmcli` catches SIGTERM and exits 143 normally; track `timedOut`
     rather than `exitStatus`.
 - **MPRIS (`Media.qml`)**: Quickshell reads player properties only when the
   bus name first appears. Firefox omits `mpris:length` on track change until
   paused, so `Media.length` retains the last positive length for the same track.
-- **BlueZ (`BluetoothDevices.qml`)**: without a pairing agent only Just Works
-  devices pair in-shell; a failed `pair()` surfaces only as `pairing` becoming
-  `false` with `paired` still `false` (which opens `bluetui`).
+- **BlueZ (`BluetoothDevices.qml`)**: the powered adapter enables the shell's
+  KeyboardDisplay agent. BlueZ allows one per bus sender, even during reload.
+  Match requests by D-Bus path: Device1 may arrive later. Reply within 55 s;
+  display calls already got their reply and BlueZ 5.87 need not send Cancel.
+  Retire those on pairing completion, dismissal or 60 s without progress.
+  Suppress dismissed codes before replacing a prompt; default focus to rejection
+  unless the request needs text input. Keep the row key stable across Device1 arrival.
+  Only local attempts still tracked when paired are trusted and connected.
+  Drop deliberate cancellations before `pairing` falls or they look like failures.
 - **`hyprsunset`**: its IPC `temperature` getter returns the last temperature
   even after `identity`; `NightLight.qml` tracks on/off state itself.
 - **Notifications (`Notifs.qml`)**:
@@ -414,7 +423,13 @@ qst network ...                            # wifi add|remove|hide|strength|clear
                                            # device add|remove, cable on|off, profile, vpn ok|fail|secrets,
                                            # up, connectivity none|portal|limited|full, switch on|off,
                                            # delay MS, lag MS, dump, stop|start|restart|kill
-qst bluetooth ...                          # add MAC NAME ICON ok|pin|fail|slow|crowded ..., kill
+qst bluetooth add MAC NAME ICON MODE       # ok|pin (1234)|passkey (000042)|confirm|delayed|display|progress|fail|slow|crowded
+qst bluetooth incoming MAC KIND            # authorize|service|pin|display|entered:N (passkey progress)
+qst bluetooth deliver MAC                  # release a delayed PIN request
+qst bluetooth release                      # withdraw the agent; fail-registration rejects the next registration
+qst bluetooth complete MAC                 # finish display or progress without Cancel
+qst bluetooth agent-log [clear|wait JQ]    # JSON calls with replies and errors; clear or wait for a match
+qst bluetooth remove MAC                   # also adapter add|remove, start|stop|kill
 qst player ...                             # add NAME IDENTITY Playing [ART] [JSON], status, track, remove, clear
 qst upower stop                            # stop|start; `logind stop|start [ANSWER]`
 qst hole org.bluez system                  # black-hole D-Bus name (`hole NAME off`)

@@ -4,7 +4,6 @@ import QtQuick
 import Quickshell
 import Quickshell.Hyprland
 import Quickshell.Io
-import qs.common
 
 Singleton {
   id: root
@@ -42,6 +41,7 @@ Singleton {
   Process {
     id: devices
 
+    timeout: 5000
     command: ["hyprctl", "devices", "-j"]
     stdout: StdioCollector {
       onStreamFinished: root.read(text)
@@ -51,11 +51,6 @@ Singleton {
       root.again = false;
       running = true;
     }
-  }
-
-  Deadline {
-    process: devices
-    interval: 5000
   }
 
   // The key event comes before the keyboard's new state, so a second look follows the first.

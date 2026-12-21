@@ -108,6 +108,28 @@ Singleton {
     value: root.open && root.menu === "wifi"
   }
 
+  Connections {
+    target: BluetoothDevices
+
+    function onPairingRequestChanged(): void {
+      const request = BluetoothDevices.pairingRequest;
+      if (!request) return;
+      if (request.device?.pairing && !request.device.paired && !BluetoothDevices.pairing.includes(request.devicePath)) {
+        request.cancel();
+        return;
+      }
+      if (root.open && ((root.menu === "wifi" && (Net.asking || Net.hidden)) || (root.menu === "vpn" && Net.vpnAsking))) {
+        BluetoothDevices.cancelPairing(request);
+        return;
+      }
+      if (!root.open) Panels.open("controls");
+      if (!root.open) BluetoothDevices.cancelPairing(request);
+      else if (root.menu !== "bluetooth") root.show("bluetooth");
+    }
+  }
+
+  onMenuChanged: if (menu !== "bluetooth") BluetoothDevices.abandonPairing()
+
   Binding {
     target: BluetoothDevices
     property: "scanning"

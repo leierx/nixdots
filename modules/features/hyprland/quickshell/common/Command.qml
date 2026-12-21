@@ -10,9 +10,7 @@ Process {
   // The panel open as it started; a failure closes that one, not one opened since.
   property string panel: ""
   property bool exitReported: false
-  // Milliseconds it may take before it is stopped and fails; 0 for as long as it takes.
-  property alias timeout: limit.interval
-  property bool timedOut: false
+  property bool expired: false
 
   signal done(string output)
   signal failed(string message)
@@ -36,21 +34,16 @@ Process {
     id: err
   }
 
-  property Deadline deadline: Deadline {
-    id: limit
-
-    process: root
-    onExpired: root.timedOut = true
-  }
-
+  timeout: 10000
+  onTimedOut: root.expired = true
   onStarted: {
     root.panel = Panels.active;
-    root.timedOut = false;
+    root.expired = false;
   }
   // The collectors have their text by the time the process exits.
   onExited: (exitCode, exitStatus) => {
     root.exitReported = true;
-    if (root.timedOut) root.fail(`no answer in ${Theme.unit(Math.round(root.timeout / 1000), "s")}`);
+    if (root.expired) root.fail(`no answer in ${Theme.unit(Math.round(root.timeout / 1000), "s")}`);
     else if (exitCode === 0 && exitStatus === 0) root.done(out.text);
     else root.fail(err.text.trim() || (exitStatus !== 0 ? "crashed" : `exited with ${exitCode}`));
   }

@@ -3,7 +3,7 @@ cd "$dir"
 
 # What the design standard (quickshell/STYLE.md) leaves to a file on purpose: a file or component, a rule, and why.
 allow='launcher/LayoutDiagram.qml	font	outputs and their labels are drawn to scale
-controls/Net.qml	deadline:portalNote	waits on the portal card until the portal is gone
+controls/Net.qml	timeout:portalNote	waits on the portal card until the portal is gone
 Preview	component	every launcher mode draws its own preview'
 
 files=$(find . -name '*.qml' -not -path './nix/*' -not -path './common/Theme.qml' | sed 's|^\./||' | sort)
@@ -25,17 +25,38 @@ findings() {
     awk -v file="$file" 'match($0, /^ *(NumberAnimation|ColorAnimation) \{$/) { open = NR; indent = RLENGTH - length($1) - 2; eased = 0; next } open && /easing.type:/ { eased = 1 } open && match($0, /^ *\}$/) && RLENGTH - 1 == indent { if (!eased) printf "%s:%d: an animation with no easing, where the standard pairs each duration with one (OutQuad, OutCubic for settle)\tmotion\n", file, open; open = 0 }' "$file"
     awk -v file="$file" 'match($0, /^ *Text \{$/) { open = NR; indent = RLENGTH - 6; plain = 0; outside = 0; next } open && /textFormat:/ { plain = 1 } open && /^ *text:.*(modelData|notification|appName|summary|\.name\>|\.title\>|Tooltips\.text|Names\.|\.text\>)/ { outside = 1 } open && match($0, /^ *\}$/) && RLENGTH - 1 == indent { if (outside && !plain) printf "%s:%d: text that may be an app'"'"'s own drawn as markup, which could load a URL or blow up the layout: textFormat: Text.PlainText\tmarkup\n", file, open; open = 0 }' "$file"
     awk -v file="$file" 'match($0, /^ *MouseArea \{$/) { open = NR; indent = RLENGTH - 11; named = 0; next } open && /cursorShape:/ { named = 1 } open && match($0, /^ *\}$/) && RLENGTH - 1 == indent { if (!named) printf "%s:%d: a MouseArea that names no cursor\tcursor\n", file, open; open = 0 }' "$file"
-    case $file in common/Command.qml | common/Watcher.qml) ;; *)
+    if [ "$file" != common/Watcher.qml ]; then
       awk -v file="$file" '
-        match($0, /^ *(property Process [A-Za-z0-9_]+: )?Process \{$/) { open = ++n; line[n] = NR; match($0, /^ */); indent[n] = RLENGTH; next }
-        open && /^ *id: [A-Za-z0-9_]+$/ && index($0, "id:") - 1 == indent[open] + 2 { id[open] = $2 }
-        open && /Deadline \{/ { guarded[open] = 1 }
-        open && match($0, /^ *\}$/) && RLENGTH - 1 == indent[open] { open = 0 }
-        /^ *process: [A-Za-z0-9_]+$/ { deadline[$2] = 1 }
-        END { for (i = 1; i <= n; i++) if (!guarded[i] && !(id[i] in deadline)) printf "%s:%d: a Process with no Deadline\tdeadline:%s\n", file, line[i], id[i] }
+        function finish() {
+          if (!guarded[depth]) printf "%s:%d: a Process with no positive timeout\ttimeout:%s\n", file, open[depth], id[depth]
+          depth--
+        }
+        {
+          sub(/[[:space:]]*(\/\/.*)?$/, "")
+          match($0, /^ */)
+          indent = RLENGTH
+        }
+        /^ *(((readonly )?property Process|component) [A-Za-z0-9_]+: )?Process \{$/ {
+          depth++
+          open[depth] = NR
+          level[depth] = indent
+          id[depth] = ""
+          guarded[depth] = 0
+          next
+        }
+        depth && indent == level[depth] + 2 {
+          if ($1 == "id:") id[depth] = $2
+          if (/^ *timeout:/) {
+            sub(/^ *timeout: */, "")
+            sub(/[[:space:]]*\/\*.*\*\/[[:space:]]*$/, "")
+            sub(/[[:space:]]*;$/, "")
+            guarded[depth] = /^[1-9][0-9]*$/
+          }
+        }
+        depth && indent == level[depth] && /^ *\}$/ { finish() }
+        END { while (depth) finish() }
       ' "$file"
-      ;;
-    esac
+    fi
     grep -nP 'glyphSize: (?!(16|32|64|128)\s*$)[0-9]+' "$file" | sed "s|^\([0-9]*\):.*|$file:\1: a symbol at a size Adwaita's do not draw at\ticon|" || true
     grep -nP '^(?!\s*//).*["\x60][^"\x60]*[A-Za-z)]\.["\x60]' "$file" | sed "s|^\([0-9]*\):.*|$file:\1: text ending in a full stop, which the HIG leaves off\twords|" || true
     grep -nP '(Settings|Preferences|Properties)…["\x60]' "$file" | sed "s|^\([0-9]*\):.*|$file:\1: an ellipsis on a settings item, which asks for no more input\twords|" || true

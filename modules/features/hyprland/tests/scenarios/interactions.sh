@@ -135,6 +135,7 @@ qst wait '.panel == ""'
 qst actions | grep -q 'systemctl poweroff' || { qst actions; echo "moving on the armed tile disarmed it"; exit 1; }
 
 qst case "a tooltip shows half a second after the pointer rests on an icon button, under it, and goes as the pointer leaves or presses"
+# alone: the two pointer moves and the first 300 ms of samples must fit inside the 500 ms delay
 qst ipc panels open controls:DP-1 > /dev/null
 qst wait '.panel == "controls:DP-1"'
 read -r x y _ < <(qst areas 'ControlsPanel' | grep 'header:lock')

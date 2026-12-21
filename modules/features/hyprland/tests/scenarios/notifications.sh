@@ -65,6 +65,7 @@ notify-send -a Chat "new"
 qst wait '.unchecked == 1 and .notifications == 2'
 
 qst case "a popup under the pointer holds while it is read and times out once the pointer leaves, and the others time out as any other"
+# alone: the pointer has to reach the second card before the 1.5 s banners expire
 notify-send -t 1500 -a Chat "bottom"
 qst wait '(.popups | length) == 1'
 notify-send -t 1500 -a Chat "middle"

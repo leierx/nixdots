@@ -1,0 +1,253 @@
+--- a/src/io/process.hpp
++++ b/src/io/process.hpp
+@@ -6,6 +6,7 @@
+ #include <qprocess.h>
+ #include <qqmlintegration.h>
+ #include <qtclasshelpermacros.h>
++#include <qtimer.h>
+ #include <qtmetamacros.h>
+ #include <qtypes.h>
+ #include <qvariant.h>
+@@ -38,9 +39,10 @@
+ 	///
+ 	/// Setting this property to true will start the process if command has at least
+ 	/// one element.
+-	/// Setting it to false will send SIGTERM. To immediately kill the process,
+-	/// use @@signal() with SIGKILL. The process will be killed when
+-	/// quickshell dies.
++	/// Setting it to false sends SIGTERM. With @@timeout enabled, the process is
++	/// killed after @@killGrace milliseconds, or immediately instead of SIGTERM
++	/// if @@killGrace is nonpositive. Use @@signal() with SIGKILL to kill it
++	/// immediately regardless of @@timeout. The process is killed when Quickshell dies.
+ 	///
+ 	/// If you want to run the process in a loop, use the onRunningChanged signal handler
+ 	/// to restart the process.
+@@ -54,6 +56,13 @@
+ 	/// > [!NOTE] See @@startDetached() to prevent the process from being killed by Quickshell
+ 	/// > if Quickshell is killed or the configuration is reloaded.
+ 	Q_PROPERTY(bool running READ isRunning WRITE setRunning NOTIFY runningChanged);
++	/// Milliseconds from startup or the last change to this property until @@timedOut().
++	/// Nonpositive values disable the timeout (default 0).
++	Q_PROPERTY(qint32 timeout READ timeout WRITE setTimeout NOTIFY timeoutChanged);
++	/// Milliseconds between SIGTERM and SIGKILL on timeout or a stop with @@timeout enabled.
++	/// Defaults to 2000. Changing this value restarts an active grace period.
++	/// Nonpositive values send SIGKILL immediately instead of waiting.
++	Q_PROPERTY(qint32 killGrace READ killGrace WRITE setKillGrace NOTIFY killGraceChanged);
+ 	/// The process ID of the running process or `null` if @@running is false.
+ 	Q_PROPERTY(QVariant processId READ processId NOTIFY processIdChanged);
+ 	/// The command to execute. Each argument is its own string, which means you don't have
+@@ -193,6 +202,12 @@
+ 	[[nodiscard]] bool isRunning() const;
+ 	void setRunning(bool running);
+ 
++	[[nodiscard]] qint32 timeout() const;
++	void setTimeout(qint32 timeout);
++
++	[[nodiscard]] qint32 killGrace() const;
++	void setKillGrace(qint32 grace);
++
+ 	[[nodiscard]] QVariant processId() const;
+ 
+ 	[[nodiscard]] QList<QString> command() const;
+@@ -218,9 +233,13 @@
+ 
+ signals:
+ 	void started();
++	/// Emitted before stopping a process that exceeded @@timeout, never for a manual stop.
++	void timedOut();
+ 	void exited(qint32 exitCode, QProcess::ExitStatus exitStatus);
+ 
+ 	void runningChanged();
++	void timeoutChanged();
++	void killGraceChanged();
+ 	void processIdChanged();
+ 	void commandChanged();
+ 	void workingDirectoryChanged();
+@@ -232,6 +251,8 @@
+ 
+ private slots:
+ 	void onStarted();
++	void onTimeout();
++	void onKillGraceTimeout();
+ 	void onFinished(qint32 exitCode, QProcess::ExitStatus exitStatus);
+ 	void onErrorOccurred(QProcess::ProcessError error);
+ 	void onStdoutReadyRead();
+@@ -241,10 +262,20 @@
+ 	void onGlobalWorkingDirectoryChanged();
+ 
+ private:
++	enum class Phase { Idle, Starting, Running, Stopping, Expired };
++
+ 	void startProcessIfReady();
++	void stopProcess(bool bounded);
++	void resetLifecycle();
+ 	void setupEnvironment(QProcess* process);
+ 
+ 	QProcess* process = nullptr;
++	Phase mPhase = Phase::Idle;
++	bool mTerminationSent = false;
++	QTimer mTimeoutTimer {this};
++	QTimer mKillGraceTimer {this};
++	qint32 mTimeout = 0;
++	qint32 mKillGrace = 2000;
+ 	QList<QString> mCommand;
+ 	QString mWorkingDirectory;
+ 	QHash<QString, QVariant> mEnvironment;
+--- a/src/io/process.cpp
++++ b/src/io/process.cpp
+@@ -7,6 +7,7 @@
+ #include <qlist.h>
+ #include <qlogging.h>
+ #include <qobject.h>
++#include <qpointer.h>
+ #include <qprocess.h>
+ #include <qqmlinfo.h>
+ #include <qtmetamacros.h>
+@@ -20,6 +21,12 @@
+ #include "processcore.hpp"
+ 
+ Process::Process(QObject* parent): PostReloadHook(parent) {
++	this->mTimeoutTimer.setTimerType(Qt::PreciseTimer);
++	this->mKillGraceTimer.setTimerType(Qt::PreciseTimer);
++	this->mTimeoutTimer.setSingleShot(true);
++	this->mKillGraceTimer.setSingleShot(true);
++	QObject::connect(&this->mTimeoutTimer, &QTimer::timeout, this, &Process::onTimeout);
++	QObject::connect(&this->mKillGraceTimer, &QTimer::timeout, this, &Process::onKillGraceTimeout);
+ 	QObject::connect(
+ 	    QuickshellSettings::instance(),
+ 	    &QuickshellSettings::workingDirectoryChanged,
+@@ -44,8 +51,53 @@
+ 
+ void Process::setRunning(bool running) {
+ 	this->targetRunning = running;
+-	if (running) this->startProcessIfReady();
+-	else if (this->isRunning()) this->process->terminate();
++	if (running) {
++		this->startProcessIfReady();
++	} else if (this->mPhase == Phase::Starting || this->mPhase == Phase::Running) {
++		this->mTimeoutTimer.stop();
++		this->mPhase = Phase::Stopping;
++		this->stopProcess(this->mTimeout > 0);
++	}
++}
++
++void Process::stopProcess(bool bounded) {
++	if (this->mTerminationSent || this->process->processId() <= 0) return;
++	this->mTerminationSent = true;
++
++	if (bounded && this->mKillGrace <= 0) {
++		this->process->kill();
++	} else {
++		if (bounded) this->mKillGraceTimer.start(this->mKillGrace);
++		this->process->terminate();
++	}
++}
++
++qint32 Process::timeout() const { return this->mTimeout; }
++
++void Process::setTimeout(qint32 timeout) {
++	if (this->mTimeout == timeout) return;
++	this->mTimeout = timeout;
++	if (this->mPhase == Phase::Running) {
++		if (timeout > 0) this->mTimeoutTimer.start(timeout);
++		else this->mTimeoutTimer.stop();
++	}
++	emit this->timeoutChanged();
++}
++
++qint32 Process::killGrace() const { return this->mKillGrace; }
++
++void Process::setKillGrace(qint32 grace) {
++	if (this->mKillGrace == grace) return;
++	this->mKillGrace = grace;
++	if (this->mKillGraceTimer.isActive() && this->process != nullptr) {
++		if (grace > 0) {
++			this->mKillGraceTimer.start(grace);
++		} else {
++			this->mKillGraceTimer.stop();
++			this->process->kill();
++		}
++	}
++	emit this->killGraceChanged();
+ }
+ 
+ QVariant Process::processId() const {
+@@ -213,6 +265,7 @@
+ 	if (!this->mStdinEnabled) this->process->closeWriteChannel();
+ 
+ 	this->setupEnvironment(this->process);
++	this->mPhase = Phase::Starting;
+ 	this->process->start(cmd, args);
+ }
+ 
+@@ -266,12 +319,44 @@
+ }
+ 
+ void Process::onStarted() {
++	if (this->mPhase == Phase::Stopping) {
++		this->stopProcess(this->mTimeout > 0);
++	} else {
++		this->mPhase = Phase::Running;
++		if (this->mTimeout > 0) this->mTimeoutTimer.start(this->mTimeout);
++	}
+ 	emit this->processIdChanged();
+ 	emit this->runningChanged();
+ 	emit this->started();
+ }
+ 
++void Process::onTimeout() {
++	if (this->process == nullptr || this->mPhase != Phase::Running) return;
++
++	this->mPhase = Phase::Expired;
++	this->targetRunning = false;
++
++	QPointer<Process> self(this);
++	QPointer<QProcess> expired(this->process);
++	emit this->timedOut();
++	if (!self || !expired || self->process != expired.data()) return;
++
++	self->stopProcess(true);
++}
++
++void Process::onKillGraceTimeout() {
++	if (this->process != nullptr) this->process->kill();
++}
++
++void Process::resetLifecycle() {
++	this->mPhase = Phase::Idle;
++	this->mTerminationSent = false;
++	this->mTimeoutTimer.stop();
++	this->mKillGraceTimer.stop();
++}
++
+ void Process::onFinished(qint32 exitCode, QProcess::ExitStatus exitStatus) {
++	this->resetLifecycle();
+ 	QObject::disconnect(this->process, nullptr, this, nullptr);
+ 	this->process->deleteLater();
+ 	this->process = nullptr;
+@@ -289,12 +374,14 @@
+ 
+ void Process::onErrorOccurred(QProcess::ProcessError error) {
+ 	if (error == QProcess::FailedToStart) { // other cases should be covered by other events
++		this->resetLifecycle();
+ 		qWarning() << "Process failed to start, likely because the binary could not be found. Command:"
+ 		           << this->mCommand;
+ 		QObject::disconnect(this->process, nullptr, this, nullptr);
+ 		this->process->deleteLater();
+ 		this->process = nullptr;
+ 		emit this->runningChanged();
++		this->startProcessIfReady();
+ 	}
+ }
+ 
+@@ -312,7 +399,9 @@
+ 
+ void Process::signal(qint32 signal) {
+ 	if (this->process == nullptr) return;
+-	kill(static_cast<qint32>(this->process->processId()), signal); // NOLINT
++	auto pid = this->process->processId();
++	if (pid <= 0) return;
++	kill(static_cast<qint32>(pid), signal); // NOLINT
+ }
+ 
+ void Process::write(const QString& data) {

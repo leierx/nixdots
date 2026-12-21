@@ -29,6 +29,7 @@ Singleton {
     pendingOrigin = origin(window);
     // Not 0: a QML Timer at 0 never fires.
     delay.interval = browsing ? 1 : 500;
+    delay.due = Date.now() + delay.interval;
     delay.restart();
   }
 
@@ -66,7 +67,16 @@ Singleton {
   Timer {
     id: delay
 
+    property real due: 0
+
     onTriggered: {
+      // Qt's animation clock can catch up after startup and fire a new timer hundreds of milliseconds early.
+      const left = delay.due - Date.now();
+      if (left > 0 && left <= delay.interval) {
+        delay.interval = left;
+        delay.restart();
+        return;
+      }
       const item = root.pending;
       root.pending = null;
       if (!item || !item.visible || root.pendingText === "") return;

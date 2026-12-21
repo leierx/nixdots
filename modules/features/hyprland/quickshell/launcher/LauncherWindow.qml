@@ -97,6 +97,8 @@ Overlay {
     spacing: 2
     // Only ever jumps, to keep the selected row in view.
     interactive: false
+    // A search can drop rows while Qt still incubates them offscreen (QTBUG-86578).
+    cacheBuffer: 0
     onCurrentChanged: {
       list.mode.selected = list.current;
       list.selectedKey = list.current?.key ?? "";
@@ -249,6 +251,7 @@ Overlay {
       IconImage {
         visible: !!row.modelData.icon
         source: row.modelData.icon ?? ""
+        asynchronous: true
         implicitSize: 32
       }
 

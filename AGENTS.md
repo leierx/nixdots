@@ -175,13 +175,14 @@ Configures HM's `programs.pi-coding-agent` (home-manager 26.11+) with
 `pi-coding-agent` from `pkgs.unstable` (or `inputs.nixpkgs-unstable` with
 `allowUnfree` on macOS). `extraPackages` suffixes `git`, `nodejs`,
 `claude-code`, `wl-clipboard` (Linux) and agent tools (python3 with pyyaml, jq,
-yq-go, dig, `file`, openssl, unzip, xxd) on pi's PATH only (nixpkgs' wrapper
+yq-go, dig, `file`, openssl, unzip, xxd, `android-tools`) on pi's PATH only (nixpkgs' wrapper
 already prefixes `rg` and `fd`). Sets `PI_CLIPBOARD_OSC52=1`,
 `PI_CODEMODE_MAX_WORKERS=4`, and `~/.config/rpiv-ask-user-question/config.json`
 (`collapseKey = "alt+o"`, since `ctrl+]` is `AltGr+9` on `no`). Writes into
 `config.programs.pi-coding-agent.configDir` (`~/.pi/agent`): `settings.json`
-(`mutableSettings = true`; `mkDefault`s for `pi-claude-bridge`'s Claude Opus 5.5
-at `high`, 700k compaction reserve on 1M context), `keybindings.json` (undo on
+(`mutableSettings = true`; `mkDefault`s for `github-copilot`'s `gemini-4-neon`
+at `high`, 700k compaction reserve for `claude-bridge/claude-opus-5-5` on 1M
+context), `keybindings.json` (undo on
 `alt+z` too, as wezterm takes `ctrl+-`), `AGENTS.md` (`context`),
 `claude-bridge.json` (store `claude-code` path, `waitForUsageReset = true`),
 `subagents.json` (`workflowToolExposure = "deferred"`), the `obvious` prompt,
@@ -249,7 +250,7 @@ package, xkb, fprintd, NetworkManager), so it needs the NixOS half.
 
 ## The Quickshell shell (`hyprland/quickshell/`)
 
-[Quickshell](https://quickshell.org) 0.3.2 with six patches in `patches/` (see
+[Quickshell](https://quickshell.org) 0.3.2 with nine patches in `patches/` (see
 `TODO.md` `## Upstream`). `quickshell.service` restarts on `X-Restart-Triggers`,
 1 s after a crash (`StartLimitIntervalSec=0`, `MemoryMax=2G`,
 `MemorySwapMax=0`, `QS_PIPEWIRE_IMMEDIATE_RECONNECT=1`, `QT_SCALE_FACTOR` from
@@ -300,7 +301,7 @@ Checks (`modules/flake/checks.nix`): `format` (`nixfmt --check` everywhere),
   64, 128), shadows off a `Card`, hand-turned arrows instead of
   `ExpanderArrow.pointing`, an inline component name in two files or shadowing
   `common/`, `flatMap`, text ending in a full stop, an ellipsis on a settings
-  item, a `MouseArea` naming no cursor, a `Process` with no `Deadline`, a plain
+  item, a `MouseArea` naming no cursor, a `Process` with no positive `timeout`, a plain
   space between number and unit, an animation with no easing, a `Text` bound to
   an outside string (an app's name, a title) without `textFormat` (markup could
   load a URL). Deliberate exceptions are listed in the script with why.
