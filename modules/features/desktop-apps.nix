@@ -63,6 +63,8 @@ root: {
     {
       imports = [ root.config.flake.modules.homeManager.librewolf ];
 
+      programs.brave.enable = true;
+
       home.packages = with pkgs; [
         # Electron's shell.trashItem spawns gio trash
         glib
