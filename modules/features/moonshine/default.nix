@@ -46,6 +46,8 @@ root@{ inputs, ... }:
                 (script "moonshine-steam" ''
                   # games present to gamescope, not past it through the WSI layer
                   export DISABLE_FERRISCOPE_WSI=1
+                  # gamescope 3.17.0's GetX11HostCursor indexes pixels with y*height+x and segfaults on ferriscope's 10x16 Xwayland cursor
+                  unset DISPLAY
                   # games get their own Xwayland, as on SteamOS: sharing Steam's, they lose X focus to the overlay and minimize for good
                   # the Deck UI, as on SteamOS: Big Picture swaps the base layer across the two Xwaylands and the stream froze on the game
                   exec gamescope --steam -f -b --xwayland-count 2 \
